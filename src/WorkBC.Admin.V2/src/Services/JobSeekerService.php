@@ -70,7 +70,9 @@ final class JobSeekerService
         $where = self::searchPredicate($query, $params);
 
         $counts = ['Active' => 0, 'Deactivated' => 0, 'Pending' => 0, 'Deleted' => 0];
+        $matching = 0;
         foreach ($this->db->select("SELECT u.\"AccountStatus\" AS s, COUNT(*) AS n FROM \"AspNetUsers\" u WHERE {$where} GROUP BY u.\"AccountStatus\"", $params) as $row) {
+            $matching += (int) $row['n'];
             $name = self::STATUS_NAMES[(int) $row['s']] ?? null;
             if ($name !== null && isset($counts[$name])) {
                 $counts[$name] = (int) $row['n'];
@@ -83,7 +85,8 @@ final class JobSeekerService
             $params['status'] = $statusId;
             $total = $counts[$status];
         } else {
-            $total = (int) $this->db->value("SELECT COUNT(*) FROM \"AspNetUsers\" u WHERE {$where}", $params);
+            // Same number as COUNT(*) over the search, without reading the table a second time.
+            $total = $matching;
         }
 
         $orderBy = (self::SORT_COLUMNS[$sort] ?? self::SORT_COLUMNS['firstName']) . (strtolower($dir) === 'desc' ? ' DESC' : ' ASC');

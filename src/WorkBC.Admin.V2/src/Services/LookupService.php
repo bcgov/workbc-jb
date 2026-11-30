@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace WorkBC\AdminV2\Services;
 
 use WorkBC\AdminV2\Auth\Roles;
+use Predis\Client as RedisClient;
 use WorkBC\AdminV2\Db\Database;
 
 /** Dropdown data – port of WorkBC.Admin's SelectListService and the UserManagement lookup actions. */
@@ -13,7 +14,10 @@ final class LookupService
     public const CANADA_COUNTRY_ID = 37;
     public const BC_PROVINCE_ID = 2;
 
-    public function __construct(private readonly Database $db)
+    private const JOB_YEARS_CACHE_KEY = 'jbadmin2:lookups:job-years';
+    private const JOB_YEARS_CACHE_SECONDS = 86400;
+
+    public function __construct(private readonly Database $db, private readonly ?RedisClient $redis = null)
     {
     }
 
@@ -109,18 +113,58 @@ final class LookupService
     /** Fiscal-year end years that have job data. @return list<int> */
     private function jobYears(): array
     {
-        $years = array_map(
-            static fn (array $row): int => (int) $row['y'],
-            $this->db->select('SELECT DISTINCT CAST(EXTRACT(YEAR FROM "DateFirstImported") AS INT) AS y FROM "Jobs" ORDER BY y'),
-        );
-        if ($years === []) {
-            $years = [(int) date('Y')];
-        }
+        $years = $this->importYears();
+        // The current year is always offered, so a new year shows up on January 1 without waiting for the cached list.
+        $years[] = (int) date('Y');
+        $years = array_values(array_unique($years));
+        sort($years);
         if ((int) date('n') >= 4) {
             $years[] = max($years) + 1;
         }
 
         return $years;
+    }
+
+    /**
+     * Years that have imported jobs. Finding them reads the whole "Jobs" table (about 5 seconds), and every
+     * page asks for the lookups, so the list is kept for a day; past years never change.
+     *
+     * @return list<int>
+     */
+    private function importYears(): array
+    {
+        try {
+            $json = $this->redis !== null ? $this->redis->get(self::JOB_YEARS_CACHE_KEY) : @file_get_contents($this->jobYearsFile());
+            $cached = is_string($json) ? json_decode($json, true) : null;
+            if (is_array($cached) && ($cached['expires'] ?? 0) > time() && is_array($cached['years'] ?? null) && $cached['years'] !== []) {
+                return array_map('intval', $cached['years']);
+            }
+        } catch (\Throwable) {
+            // Cache unavailable: fall through to the query.
+        }
+
+        $years = array_map(
+            static fn (array $row): int => (int) $row['y'],
+            $this->db->select('SELECT DISTINCT CAST(EXTRACT(YEAR FROM "DateFirstImported") AS INT) AS y FROM "Jobs" ORDER BY y'),
+        );
+        if ($years !== []) {
+            try {
+                $json = json_encode(['expires' => time() + self::JOB_YEARS_CACHE_SECONDS, 'years' => $years], JSON_THROW_ON_ERROR);
+                if ($this->redis !== null) {
+                    $this->redis->setex(self::JOB_YEARS_CACHE_KEY, self::JOB_YEARS_CACHE_SECONDS, $json);
+                } else {
+                    file_put_contents($this->jobYearsFile(), $json, LOCK_EX);
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return $years;
+    }
+
+    private function jobYearsFile(): string
+    {
+        return sys_get_temp_dir() . '/' . str_replace(':', '-', self::JOB_YEARS_CACHE_KEY) . '.json';
     }
 
     /** @return list<int> */
