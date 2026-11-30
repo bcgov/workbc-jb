@@ -53,7 +53,17 @@ final class App
         $handler->setFormatter(new LineFormatter("[%datetime%] %level_name%: %message% %context%\n", 'Y-m-d H:i:s', true, true));
         $this->logger->pushHandler($handler);
 
-        $redis = $this->config->useRedisCache && $this->config->redisUrl !== '' ? new RedisClient($this->config->redisUrl) : null;
+        $redis = null;
+        if ($this->config->useRedisCache && $this->config->redisUrl !== '') {
+            try {
+                $redis = new RedisClient($this->config->redisUrl . (str_contains($this->config->redisUrl, '?') ? '&' : '?') . 'timeout=2');
+                $redis->ping();
+            } catch (\Throwable $e) {
+                // Sign-in must keep working when the cache is down: sessions fall back to local files.
+                $this->logger->warning('Redis is unavailable, continuing without it: ' . $e->getMessage());
+                $redis = null;
+            }
+        }
         $http = new HttpClient($this->config->outboundHttpOptions());
         $db = new Database($this->config);
 

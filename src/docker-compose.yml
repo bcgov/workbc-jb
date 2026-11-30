@@ -24,22 +24,10 @@ services:
             - .env
     admin:
         build:
-            context: .
-            dockerfile: ./WorkBC.Admin/Dockerfile
-        ports:
-            - "8080:8080"
-        environment:
-            - ASPNETCORE_URLS=http://*:8080
-            - ASPNETCORE_ENVIRONMENT=Development
-        env_file:
-            - .env
-    admin-v2:
-        container_name: admin-v2
-        build:
             context: ./WorkBC.Admin.V2
             dockerfile: Dockerfile
         ports:
-            - "8082:8080"
+            - "8080:8080"
         env_file:
             - .env
         environment:

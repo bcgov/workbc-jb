@@ -9,12 +9,6 @@ services:
       elasticsearch:
         condition: service_healthy
   admin:
-    volumes:
-      - ./WorkBC.Admin/appsettings.linux.json:/app/appsettings.json
-    depends_on:
-      postgres:
-        condition: service_healthy
-  admin-v2:
     depends_on:
       postgres:
         condition: service_healthy

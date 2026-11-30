@@ -20,7 +20,8 @@ final class ElasticClient
     public function deleteJob(string $jobId, int $retryDelaySeconds = 15): void
     {
         $url = "{$this->config->elasticUrl}/{$this->config->indexEn}/_doc/" . rawurlencode($jobId);
-        $options = ['http_errors' => false, 'timeout' => $this->config->httpTimeout, 'connect_timeout' => 10];
+        // The search cluster is inside the network: always a direct, verified connection, never through the forward proxy.
+        $options = ['http_errors' => false, 'timeout' => $this->config->httpTimeout, 'connect_timeout' => 10, 'proxy' => '', 'verify' => true];
         if ($this->config->elasticUser !== '') {
             $options['auth'] = [$this->config->elasticUser, $this->config->elasticPassword];
         }

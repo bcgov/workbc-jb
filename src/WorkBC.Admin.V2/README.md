@@ -1,14 +1,16 @@
 # WorkBC Job Board Admin V2
 
-A PHP + React replacement for the .NET MVC admin site (`WorkBC.Admin`). It runs next to the old
-site against the same database, so both can be used during the transition. The old project is unchanged.
+A PHP + React replacement for the .NET MVC admin site (`WorkBC.Admin`). It is what the `admin`
+service in `docker-compose.yml` builds, so CI publishes it as the `jb-admin` image and it runs in the
+existing `admin` container on the existing admin host. The old `WorkBC.Admin` project is still in the
+repository, unchanged, but is no longer built or deployed.
 
 | | |
 |---|---|
 | Back end | PHP 8.3, PDO (PostgreSQL), no framework — `src/` |
 | Front end | React 18 + TypeScript + Vite, Recharts for charts — `frontend/` |
 | Image | `php:8.3.37-apache-bookworm`, port 8080 |
-| Local URL | http://localhost:8082 (Docker Compose service `admin-v2`) |
+| Local URL | http://localhost:8080 (Docker Compose service `admin`) |
 
 ## What it does
 
@@ -28,7 +30,7 @@ Everything the .NET admin does, behind the same three roles (Reporting, Admin, S
 
 ```bash
 cd src
-docker-compose -f docker-compose.yml -f docker-compose.linux-dev.yml up admin-v2
+docker-compose -f docker-compose.yml -f docker-compose.linux-dev.yml up admin
 ```
 
 Set `APP_ENV=Development` and `DEV_MODE_BYPASS_ENABLED=true` in `src/.env` to skip IDIR sign-in locally.
@@ -42,11 +44,11 @@ cd src/WorkBC.Admin.V2
 cp .env.example .env            # fill in the database settings
 composer install
 (cd frontend && npm ci && npm run build)
-php -S localhost:8082 -t public public/index.php
+php -S localhost:8080 -t public public/index.php
 ```
 
 For front-end work run `npm run dev` in `frontend/` (http://localhost:5173/app/); it proxies `/api`,
-`/account` and `/signin-oidc` to the PHP server on port 8082 (override with `ADMIN_V2_BACKEND`).
+`/account` and `/signin-oidc` to the PHP server on port 8080 (override with `ADMIN_V2_BACKEND`).
 
 ### Tests
 
@@ -58,9 +60,29 @@ php tests/run_tests.php         # no database needed
 ## Configuration
 
 All settings are environment variables; `.env.example` lists every one with an explanation.
-The Keycloak client needs `https://<admin-v2-host>/signin-oidc` registered as a redirect URI.
 
-Sessions use PHP's file handler, so run a single replica or enable session affinity on the load balancer.
+Each setting also falls back to the variable the .NET admin used, so the image starts with the
+configmap and secret the `admin` container already has and no deployment change is needed:
+
+| Setting | .NET variable used when the PHP one is not set |
+|---|---|
+| `APP_ENV` | `ASPNETCORE_ENVIRONMENT` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | `ConnectionStrings__DefaultConnection` (Npgsql string) |
+| `ELASTIC_URL`, `ELASTIC_USER`, `ELASTIC_PASSWORD` | `ConnectionStrings__ElasticSearchServer`, `IndexSettings__ElasticUser`, `IndexSettings__ElasticPassword` |
+| `USE_REDIS_CACHE`, `REDIS_URL` | `AppSettings__UseRedisCache`, `ConnectionStrings__Redis` (StackExchange string) |
+| `JB_SEARCH_URL`, `JB_ACCOUNT_URL`, `ADMIN_LOCK_HOURS` | `AppSettings__JbSearchUrl`, `AppSettings__JbAccountUrl`, `AppSettings__AdminLockHours` |
+| `KEYCLOAK_DOMAIN`, `KEYCLOAK_REALM`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET` | `Keycloak__Domain`, `Keycloak__Realm`, `Keycloak__ClientId`, `Keycloak__ClientSecret` |
+| `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_CERTIFICATE` | `AzureAdSettings__TenantId`, `AzureAdSettings__ClientId`, `AzureAdSettings__ClientCertificate` |
+| `PROXY_USE`, `PROXY_HOST`, `PROXY_PORT` | `ProxySettings__UseProxy`, `ProxySettings__ProxyHost`, `ProxySettings__ProxyPort` |
+
+Sign-in uses the same Keycloak client and the same callback, `https://<admin-host>/signin-oidc`,
+as the .NET admin, so the redirect URI already registered for an environment keeps working.
+
+Sessions are stored in Redis when the Redis cache is enabled and reachable. Otherwise they are files
+inside the container, which needs a single replica or session affinity on the load balancer.
+
+The image does not apply database migrations (the .NET admin did at start-up). The deploy workflows
+run the `jb-migrate` job for that.
 
 ## Layout
 

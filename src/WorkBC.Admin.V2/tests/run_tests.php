@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 use WorkBC\AdminV2\Auth\Roles;
+use WorkBC\AdminV2\Config\AppConfig;
 use WorkBC\AdminV2\Http\HttpException;
 use WorkBC\AdminV2\Http\Request;
 use WorkBC\AdminV2\Http\Router;
@@ -187,10 +188,74 @@ try {
 }
 $forwarded = new Request('GET', '/', [], ['host' => 'internal:8080', 'x-forwarded-host' => 'admin.example.ca'], '');
 $check('base url behind the load balancer', 'https://admin.example.ca', $forwarded->baseUrl());
-$check('localhost stays http', 'http://localhost:8082', (new Request('GET', '/', [], ['host' => 'localhost:8082'], ''))->baseUrl());
-$check('direct localhost request is local', true, (new Request('GET', '/', [], ['host' => 'localhost:8082'], ''))->isLocalhost());
+$check('localhost stays http', 'http://localhost:8080', (new Request('GET', '/', [], ['host' => 'localhost:8080'], ''))->baseUrl());
+$check('direct localhost request is local', true, (new Request('GET', '/', [], ['host' => 'localhost:8080'], ''))->isLocalhost());
 $check('forwarded request is never local', false, (new Request('GET', '/', [], ['host' => 'localhost', 'x-forwarded-for' => '203.0.113.9'], ''))->isLocalhost());
 $check('spoofed forwarded host is not local', false, (new Request('GET', '/', [], ['host' => 'admin.example.com', 'x-forwarded-host' => 'localhost'], ''))->isLocalhost());
+
+// --- configuration inherited from the .NET admin container ---
+$check('npgsql string', ['host' => 'db.internal', 'port' => '5433', 'database' => 'jobboard', 'user' => 'jb', 'password' => 'p=w;d'],
+    AppConfig::parseNpgsql('Host=db.internal;Port=5433;Database=jobboard;Username=jb;Password="p=w;d"'));
+$check('npgsql server/user id aliases', ['host' => 'h', 'database' => 'd', 'user' => 'u', 'password' => 'x'],
+    AppConfig::parseNpgsql('Server=h; Database=d; User Id=u; Password=x; Pooling=true'));
+$check('npgsql empty', [], AppConfig::parseNpgsql(''));
+$check('redis plain', 'tcp://cache:6379', AppConfig::redisUrlFromStackExchange('cache:6379'));
+$check('redis default port', 'tcp://cache:6379', AppConfig::redisUrlFromStackExchange('cache'));
+$check('redis tls + password', 'rediss://cache.aws:6380?password=s%3Dcret', AppConfig::redisUrlFromStackExchange('cache.aws:6380,password=s=cret,ssl=True,abortConnect=False'));
+$check('redis empty', '', AppConfig::redisUrlFromStackExchange(''));
+
+$legacyEnv = [
+    'ASPNETCORE_ENVIRONMENT' => 'Development',
+    'ConnectionStrings__DefaultConnection' => 'Host=aurora.internal;Username=jbuser;Password=pw;Database=devworkbc',
+    'ConnectionStrings__ElasticSearchServer' => 'https://search.internal/',
+    'ConnectionStrings__Redis' => 'redis.internal:6379,ssl=true',
+    'IndexSettings__ElasticUser' => 'es-user',
+    'IndexSettings__ElasticPassword' => 'es-pass',
+    'AppSettings__UseRedisCache' => 'true',
+    'AppSettings__JbSearchUrl' => 'https://dev.workbc.ca/search-and-prepare-job/find-jobs/',
+    'Keycloak__Domain' => 'https://dev.loginproxy.gov.bc.ca/',
+    'Keycloak__ClientId' => 'workbc-jb-admin',
+    'Keycloak__ClientSecret' => 'kc-secret',
+    'Keycloak__DevModeBypassEnabled' => 'false',
+    'AzureAdSettings__ClientCertificate' => 'QUJD',
+    'ProxySettings__UseProxy' => 'true',
+    'ProxySettings__ProxyHost' => 'proxy.internal',
+    'ProxySettings__ProxyPort' => '3128',
+];
+$phpStyle = ['APP_ENV', 'DB_HOST', 'DB_PORT', 'DB_NAME', 'DB_USER', 'DB_PASSWORD', 'ELASTIC_URL', 'ELASTIC_USER', 'ELASTIC_PASSWORD',
+    'USE_REDIS_CACHE', 'REDIS_URL', 'JB_SEARCH_URL', 'KEYCLOAK_DOMAIN', 'KEYCLOAK_CLIENT_ID', 'KEYCLOAK_CLIENT_SECRET',
+    'DEV_MODE_BYPASS_ENABLED', 'AZURE_CLIENT_CERTIFICATE', 'PROXY_USE', 'PROXY_HOST', 'PROXY_PORT', 'PROXY_IGNORE_SSL_ERRORS'];
+foreach ($phpStyle as $key) {
+    putenv($key);
+    unset($_ENV[$key]);
+}
+foreach ($legacyEnv as $key => $value) {
+    putenv("{$key}={$value}");
+}
+$legacy = new AppConfig();
+$check('legacy env: environment', true, $legacy->isDevelopment());
+$check('legacy env: dsn', 'pgsql:host=aurora.internal;port=5432;dbname=devworkbc', $legacy->dbDsn);
+$check('legacy env: db user', 'jbuser', $legacy->dbUser);
+$check('legacy env: db password', 'pw', $legacy->dbPassword);
+$check('legacy env: elastic url', 'https://search.internal', $legacy->elasticUrl);
+$check('legacy env: elastic user', 'es-user', $legacy->elasticUser);
+$check('legacy env: redis on', true, $legacy->useRedisCache);
+$check('legacy env: redis url', 'rediss://redis.internal:6379', $legacy->redisUrl);
+$check('legacy env: search url', 'https://dev.workbc.ca/search-and-prepare-job/find-jobs', $legacy->jbSearchUrl);
+$check('legacy env: keycloak domain', 'https://dev.loginproxy.gov.bc.ca', $legacy->keycloakDomain);
+$check('legacy env: keycloak client', 'workbc-jb-admin', $legacy->keycloakClientId);
+$check('legacy env: keycloak secret', 'kc-secret', $legacy->keycloakClientSecret);
+$check('legacy env: bypass off', false, $legacy->devModeBypassEnabled);
+$check('legacy env: graph certificate', 'QUJD', $legacy->azureClientCertificate);
+$check('legacy env: proxy', ['proxy.internal', 3128, true, true], [$legacy->proxyHost, $legacy->proxyPort, $legacy->proxyUse, $legacy->proxyIgnoreSslErrors]);
+
+putenv('DB_HOST=override-host');
+putenv('KEYCLOAK_CLIENT_ID=override-client');
+$override = new AppConfig();
+$check('own variables win over the .NET ones', ['pgsql:host=override-host;port=5432;dbname=devworkbc', 'override-client'], [$override->dbDsn, $override->keycloakClientId]);
+foreach (array_merge(array_keys($legacyEnv), ['DB_HOST', 'KEYCLOAK_CLIENT_ID']) as $key) {
+    putenv($key);
+}
 
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);
