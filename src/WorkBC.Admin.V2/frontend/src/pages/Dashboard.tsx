@@ -1,5 +1,5 @@
 import { Briefcase, ClipboardList, RefreshCw, UserCheck, UserPlus, Users } from 'lucide-react';
-import { ReactNode } from 'react';
+import { ReactNode, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -46,7 +46,17 @@ const sum = <T,>(rows: T[], pick: (row: T) => number) => rows.reduce((total, row
 
 export function Dashboard() {
   const { can, me } = useAuth();
-  const { data, loading, error, reload } = useLoad(() => api.get<DashboardData>('/api/dashboard'), []);
+  // The server keeps the figures for ten minutes; the Refresh button asks for a recount.
+  const recount = useRef(false);
+  const { data, loading, error, reload } = useLoad(() => {
+    const query = recount.current ? { refresh: 1 } : undefined;
+    recount.current = false;
+    return api.get<DashboardData>('/api/dashboard', query);
+  }, []);
+  const refresh = () => {
+    recount.current = true;
+    reload();
+  };
 
   if (loading && !data) return <Spinner label="Loading dashboard…" />;
   if (error || !data) return <Alert kind="error">{error ?? 'The dashboard could not be loaded.'}</Alert>;
@@ -64,7 +74,7 @@ export function Dashboard() {
         title={`Welcome${me?.user?.givenName ? `, ${me.user.givenName}` : ''}`}
         subtitle={`Job board at a glance · as of ${data.generatedAt}`}
         actions={
-          <Button icon={<RefreshCw size={16} />} busy={loading} onClick={reload}>
+          <Button icon={<RefreshCw size={16} />} busy={loading} onClick={refresh}>
             Refresh
           </Button>
         }

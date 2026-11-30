@@ -1,3 +1,4 @@
+import bcLogo from '../assets/bc-logo.svg';
 import { BarChart3, Briefcase, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -25,6 +26,7 @@ export function Layout() {
     <div className="shell">
       <aside className={`sidebar no-print ${open ? 'open' : ''}`}>
         <div className="brand">
+          <img src={bcLogo} alt="Government of British Columbia" />
           <strong>WorkBC Job Board</strong>
           <span>Administration</span>
         </div>
@@ -55,6 +57,7 @@ export function Layout() {
           <IconButton label="Open menu" onClick={() => setOpen(!open)}>
             <Menu size={20} />
           </IconButton>
+          <img src={bcLogo} alt="Government of British Columbia" />
           <strong>WorkBC Job Board Administration</strong>
         </div>
         {!production && <div className="env-banner">{me!.environment} environment</div>}

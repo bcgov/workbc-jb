@@ -77,7 +77,7 @@ final class App
             new JobController(new JobService($db, $this->config, new ElasticClient($this->config, $http))),
             new AdminAccountController(new AdminUserService($db, $this->config, new GraphClient($this->config, $http)), $this->auth),
             new SystemSettingController(new SystemSettingService($db, new SettingsCacheInvalidator($redis, $this->logger))),
-            new ReportController(new ReportService($db, $lookups), new DashboardService($db, $this->logger), $lookups),
+            new ReportController(new ReportService($db, $lookups), new DashboardService($db, $this->logger, $redis), $lookups),
         );
     }
 

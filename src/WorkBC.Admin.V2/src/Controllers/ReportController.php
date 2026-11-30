@@ -29,7 +29,7 @@ final class ReportController
     public function dashboard(Request $r, CurrentUser $user): Response
     {
         // The recent-changes feed names job seekers, so it is only sent to roles that can open them.
-        return Response::json($this->dashboard->summary(Roles::satisfies($user->role, Roles::ADMIN)));
+        return Response::json($this->dashboard->summary(Roles::satisfies($user->role, Roles::ADMIN), $r->str('refresh') === '1'));
     }
 
     public function lookups(Request $r, CurrentUser $user): Response
