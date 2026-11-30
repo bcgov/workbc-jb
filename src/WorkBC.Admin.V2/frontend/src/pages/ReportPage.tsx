@@ -1,6 +1,6 @@
 import { ArrowLeft, Copy, Download, FileSpreadsheet, Play, Printer } from 'lucide-react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { api, ApiError, saveBlob } from '../api';
 import { ColumnChart, RankChart, Series, TrendChart } from '../components/Charts';
 import { Alert, Button, Card, EmptyState, Field, PageHeader, Segmented, Spinner, useToast } from '../components/ui';
@@ -540,7 +540,8 @@ export function ReportPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  if (!definition || !meta) return <Alert kind="warning">Unknown report.</Alert>;
+  // Covers bookmarks from the .NET admin such as /reports/Home.
+  if (!definition || !meta) return <Navigate to="/reports" replace />;
 
   const guard = async (work: () => Promise<void>) => {
     setExporting(true);
