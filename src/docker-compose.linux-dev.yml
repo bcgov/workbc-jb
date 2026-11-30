@@ -2,7 +2,7 @@ version: '3'
 services:
   web:
     volumes:
-      - ./WorkBC.Web/appsettings.linux.json:/app/appsettings.json
+      - ./dotnet/WorkBC.Web/appsettings.linux.json:/app/appsettings.json
     depends_on:
       postgres:
         condition: service_healthy
@@ -16,7 +16,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-  importers-federal-v2:
+  importers-federal:
     depends_on:
       postgres:
         condition: service_healthy
@@ -24,19 +24,19 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-  indexers-federal-v2:
+  indexers-federal:
     depends_on:
       postgres:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-  indexers-innovibe-v2:
+  indexers-innovibe:
     depends_on:
       postgres:
         condition: service_healthy
       elasticsearch:
         condition: service_healthy
-  notifications-jobalerts-v2:
+  notifications-jobalerts:
     depends_on:
       postgres:
         condition: service_healthy
@@ -44,13 +44,13 @@ services:
         condition: service_healthy
   migration-runner:
     volumes:
-      - ./EFMigrationRunner/appsettings.linux.json:/app/appsettings.json
+      - ./dotnet/EFMigrationRunner/appsettings.linux.json:/app/appsettings.json
     depends_on:
       postgres:
         condition: service_healthy
   dotnet-cli:
     volumes:
-      - ./EFMigrationRunner/appsettings.linux.json:/app/efmigrationrunner/appsettings.json
+      - ./dotnet/EFMigrationRunner/appsettings.linux.json:/app/efmigrationrunner/appsettings.json
     depends_on:
       postgres:
         condition: service_healthy
