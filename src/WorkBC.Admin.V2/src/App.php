@@ -70,7 +70,7 @@ final class App
         $this->session = new SessionManager($this->config, $redis);
         $this->auth = new AuthService($this->config, $db, $this->session, $http, $this->logger);
 
-        $lookups = new LookupService($db);
+        $lookups = new LookupService($db, $redis);
         $this->router = new Router();
         $this->routes(
             new JobSeekerController(new JobSeekerService($db, $this->config)),
