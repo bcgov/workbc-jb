@@ -49,6 +49,64 @@ final class SessionManager
         }
     }
 
+    /**
+     * Runs $work while holding a short lock for this session. Redis sessions have no lock of their own, so
+     * without this the SPA's parallel API calls would all renew the same sign-in token at the same moment.
+     * File sessions are already serialised by PHP.
+     *
+     * @template T
+     * @param callable():T $work
+     * @return T
+     */
+    public function exclusive(callable $work): mixed
+    {
+        if ($this->redis === null || session_status() !== PHP_SESSION_ACTIVE) {
+            return $work();
+        }
+        $key = 'jbadmin2:session-lock:' . hash('sha256', (string) session_id());
+        $owner = bin2hex(random_bytes(8));
+        $held = false;
+        try {
+            for ($waited = 0; $waited < 100 && !$held; $waited++) {
+                $held = $this->redis->set($key, $owner, 'EX', 20, 'NX') !== null;
+                if (!$held) {
+                    usleep(100_000);
+                }
+            }
+        } catch (\Throwable) {
+            // Redis trouble: carry on without the lock rather than fail the request.
+        }
+        try {
+            return $work();
+        } finally {
+            if ($held) {
+                try {
+                    if ($this->redis->get($key) === $owner) {
+                        $this->redis->del([$key]);
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        }
+    }
+
+    /** Re-reads the session from the store, picking up what another request wrote since this one started. */
+    public function reload(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_reset();
+        }
+    }
+
+    /** Writes the session to the store now and keeps it open for the rest of the request. */
+    public function flush(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            session_write_close();
+            session_start();
+        }
+    }
+
     public function get(string $key, mixed $default = null): mixed
     {
         return $_SESSION[$key] ?? $default;
