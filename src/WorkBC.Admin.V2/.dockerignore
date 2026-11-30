@@ -1,0 +1,7 @@
+vendor/
+.env
+*.log
+tests/
+frontend/node_modules/
+public/app/
+README.md
