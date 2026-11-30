@@ -50,9 +50,9 @@ ENV TZ=America/Vancouver
 # Apache listens on 8080 (same port as the .NET admin) and sends every path that is not a
 # file under public/ to the front controller.
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/apache-server.conf /etc/apache2/conf-available/zz-admin.conf
 RUN sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf \
-    && printf 'ServerName localhost\nServerTokens Prod\nServerSignature Off\n' > /etc/apache2/conf-available/admin-v2.conf \
-    && a2enconf admin-v2 \
+    && a2enconf zz-admin \
     && a2enmod headers
 
 WORKDIR /app

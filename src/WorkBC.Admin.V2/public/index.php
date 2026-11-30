@@ -21,4 +21,12 @@ Dotenv::createImmutable(dirname(__DIR__))->safeLoad();
 // The timestamp columns hold Pacific wall-clock time, so the process must run in that zone.
 date_default_timezone_set(getenv('TZ') ?: 'America/Vancouver');
 
+// Browsers that used the .NET admin keep sending its large cookies with every request; expire them.
+foreach (explode(';', (string) ($_SERVER['HTTP_COOKIE'] ?? '')) as $cookie) {
+    $name = trim(explode('=', $cookie, 2)[0]);
+    if (str_starts_with($name, '.AspNetCore.')) {
+        setcookie($name, '', ['expires' => 1, 'path' => '/', 'secure' => true, 'httponly' => true]);
+    }
+}
+
 (new App(__DIR__))->handle(Request::fromGlobals())->send();
