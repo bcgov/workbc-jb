@@ -414,7 +414,8 @@ final class JobSeekerService
             ['id' => $id],
         );
 
-        return $this->header($user) + [
+        return [
+            'header' => $this->header($user),
             'comments' => array_map(static fn (array $row): array => [
                 'id' => (int) $row['Id'],
                 'comment' => (string) $row['Comment'],
@@ -489,7 +490,7 @@ final class JobSeekerService
         }
         usort($items, static fn (array $a, array $b): int => strcmp((string) $b['date'], (string) $a['date']));
 
-        return $this->header($user) + ['items' => $items];
+        return ['header' => $this->header($user), 'items' => $items];
     }
 
     // ----------------------------------------------------------- impersonate
