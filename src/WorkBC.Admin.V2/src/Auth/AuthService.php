@@ -224,17 +224,26 @@ final class AuthService
         if ($expiresAt === 0 || $expiresAt > time() + 30) {
             return $expiresAt !== 0;
         }
-        $refreshToken = $this->session->get('refreshToken');
-        if (!is_string($refreshToken) || $refreshToken === '') {
-            return false;
-        }
-        $tokens = $this->tokenRequest(['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
-        if ($tokens === null || !isset($tokens['access_token'])) {
-            return false;
-        }
-        $this->storeTokens($tokens);
 
-        return true;
+        // One renewal per session at a time: Keycloak rejects a refresh token that a parallel request has just used.
+        return $this->session->exclusive(function (): bool {
+            $this->session->reload();
+            if ((int) $this->session->get('accessExpiresAt', 0) > time() + 30) {
+                return true; // another request renewed it while this one waited
+            }
+            $refreshToken = $this->session->get('refreshToken');
+            if (!is_string($refreshToken) || $refreshToken === '') {
+                return false;
+            }
+            $tokens = $this->tokenRequest(['grant_type' => 'refresh_token', 'refresh_token' => $refreshToken]);
+            if ($tokens === null || !isset($tokens['access_token'])) {
+                return false;
+            }
+            $this->storeTokens($tokens);
+            $this->session->flush();
+
+            return true;
+        });
     }
 
     /** @param array<string,mixed> $tokens */
