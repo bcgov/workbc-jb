@@ -72,6 +72,7 @@ foreach ($files as $file) {
     $check(basename($file) . ' has no @param left', 0, preg_match('/(?<![@\w])@[A-Za-z_]/', $sql));
 }
 $check('noc placeholder', false, str_contains(SqlFile::load('JobsByNocCode.Run', ['categoryPredicate' => '']), '{categoryPredicate}'));
+$check('noc report reads its own period CTE, not the Jobs table', false, str_contains(SqlFile::load('JobsByNocCode.Run'), '"Jobs"'));
 
 // ---- XLSX
 $xlsx = new XlsxWriter('Report: 1/2', [10, 20]);
