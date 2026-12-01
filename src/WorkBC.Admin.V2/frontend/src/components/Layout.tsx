@@ -1,8 +1,9 @@
 import bcLogo from '../assets/bc-logo.svg';
-import { BarChart3, Briefcase, LayoutDashboard, LogOut, Menu, Settings, ShieldCheck, Users } from 'lucide-react';
+import { BarChart3, Briefcase, LayoutDashboard, LogOut, Menu, Moon, Settings, ShieldCheck, Sun, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { Role, useAuth } from '../auth';
+import { useTheme } from '../theme';
 import { Button, IconButton } from './ui';
 
 const NAV: { to: string; label: string; icon: typeof Users; role: Role; section?: string; end?: boolean }[] = [
@@ -17,6 +18,7 @@ const NAV: { to: string; label: string; icon: typeof Users; role: Role; section?
 export function Layout() {
   const { me, can, logout } = useAuth();
   const [open, setOpen] = useState(false);
+  const [theme, toggleTheme] = useTheme();
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
   const user = me!.user!;
@@ -42,10 +44,17 @@ export function Layout() {
           ))}
         </nav>
         <div className="sidebar-foot">
-          <div className="who">{user.givenName || user.username}</div>
-          <div className="role">
-            {me!.roleLabels[user.role]}
-            {user.isDevBypass && ' · development bypass'}
+          <div className="who-row">
+            <div>
+              <div className="who">{user.givenName || user.username}</div>
+              <div className="role">
+                {me!.roleLabels[user.role]}
+                {user.isDevBypass && ' · development bypass'}
+              </div>
+            </div>
+            <IconButton label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
+              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </IconButton>
           </div>
           <Button size="sm" icon={<LogOut size={15} />} onClick={logout}>
             Sign out
