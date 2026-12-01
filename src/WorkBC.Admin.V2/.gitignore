@@ -1,0 +1,6 @@
+/vendor/
+/.env
+composer.lock
+*.log
+/frontend/node_modules/
+/public/app/

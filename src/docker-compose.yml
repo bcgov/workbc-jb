@@ -24,15 +24,16 @@ services:
             - .env
     admin:
         build:
-            context: .
-            dockerfile: ./WorkBC.Admin/Dockerfile
+            context: ./WorkBC.Admin.V2
+            dockerfile: Dockerfile
         ports:
             - "8080:8080"
-        environment:
-            - ASPNETCORE_URLS=http://*:8080
-            - ASPNETCORE_ENVIRONMENT=Development
         env_file:
             - .env
+        environment:
+            - DB_HOST=postgres
+            - DB_NAME=jobboard
+            - ELASTIC_URL=http://elasticsearch:9200
     importers-innovibe:
         container_name: importers-innovibe
         scale: 0
