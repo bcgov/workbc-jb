@@ -1,7 +1,8 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { compactNumber, formatNumber } from '../format';
 
-export const PALETTE = ['#003366', '#fcba19', '#2e8540', '#5b8def', '#d8292f', '#7b4fc4', '#00a3a3', '#e3780c', '#a05195', '#5b6b7b'];
+// The first colour follows the theme (navy is unreadable on a dark card).
+export const PALETTE = ['var(--chart-1)', '#fcba19', '#2e8540', '#5b8def', '#d8292f', '#7b4fc4', '#00a3a3', '#e3780c', '#a05195', '#5b6b7b'];
 
 export interface Series {
   key: string;
@@ -31,7 +32,7 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
   );
 }
 
-const axis = { tick: { fontSize: 12, fill: '#5d6b7a' }, tickLine: false, axisLine: { stroke: '#dfe3ea' } };
+const axis = { tick: { fontSize: 12, fill: 'var(--muted)' }, tickLine: false, axisLine: { stroke: 'var(--border)' } };
 const truncate = (text: string, max = 22) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 /** Time series: one line/area per series. */
@@ -49,7 +50,7 @@ export function TrendChart({ data, series, xKey = 'name', area }: { data: Point[
               </linearGradient>
             ))}
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eceff4" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
           <XAxis dataKey={xKey} {...axis} minTickGap={18} />
           <YAxis {...axis} axisLine={false} tickFormatter={compactNumber} width={48} allowDecimals={false} />
           <Tooltip content={<ChartTooltip />} />
@@ -73,10 +74,10 @@ export function ColumnChart({ data, series, xKey = 'name', stacked }: { data: Po
     <div className="chart">
       <ResponsiveContainer>
         <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eceff4" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
           <XAxis dataKey={xKey} {...axis} minTickGap={12} />
           <YAxis {...axis} axisLine={false} tickFormatter={compactNumber} width={48} allowDecimals={false} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,51,102,0.05)' }} />
+          <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--chart-cursor)' }} />
           {series.length > 1 && <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />}
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label} stackId={stacked ? 'stack' : undefined} fill={PALETTE[i % PALETTE.length]} radius={stacked ? 0 : [4, 4, 0, 0]} maxBarSize={46} />
@@ -93,10 +94,10 @@ export function RankChart({ data, series, yKey = 'name' }: { data: Point[]; seri
     <div className="chart" style={{ height: Math.max(220, data.length * (series.length > 1 ? 36 : 28) + 60) }}>
       <ResponsiveContainer>
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#eceff4" horizontal={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" horizontal={false} />
           <XAxis type="number" {...axis} axisLine={false} tickFormatter={compactNumber} allowDecimals={false} />
           <YAxis type="category" dataKey={yKey} {...axis} width={150} tickFormatter={(v: string) => truncate(String(v))} interval={0} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: 'rgba(0,51,102,0.05)' }} />
+          <Tooltip content={<ChartTooltip />} cursor={{ fill: 'var(--chart-cursor)' }} />
           {series.length > 1 && <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />}
           {series.map((s, i) => (
             <Bar key={s.key} dataKey={s.key} name={s.label} fill={PALETTE[i % PALETTE.length]} radius={[0, 4, 4, 0]} maxBarSize={18} />
@@ -120,10 +121,10 @@ export function DonutChart({ data, nameKey, valueKey }: { data: Point[]; nameKey
           </Pie>
           <Tooltip content={<ChartTooltip />} />
           <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
-          <text x="50%" y="44%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: 22, fontWeight: 700, fill: '#1c2733' }}>
+          <text x="50%" y="44%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: 22, fontWeight: 700, fill: 'var(--text)' }}>
             {compactNumber(total)}
           </text>
-          <text x="50%" y="53%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: 11, fill: '#5d6b7a' }}>
+          <text x="50%" y="53%" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: 11, fill: 'var(--muted)' }}>
             total
           </text>
         </PieChart>
