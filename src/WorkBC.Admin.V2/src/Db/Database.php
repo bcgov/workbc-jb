@@ -128,6 +128,15 @@ final class Database
         return date('Y-m-d H:i:s');
     }
 
+    /**
+     * Current UTC time, for values the job board API compares with its own clock: DateTime.Now in the
+     * deployed web container is UTC, not Pacific (its /etc/localtime resolves to Etc/UTC).
+     */
+    public static function utcNow(): string
+    {
+        return gmdate('Y-m-d H:i:s');
+    }
+
     /** @param array<string,mixed> $params */
     private function run(string $sql, array $params): PDOStatement
     {

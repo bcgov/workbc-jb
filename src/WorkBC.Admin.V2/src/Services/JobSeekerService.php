@@ -506,9 +506,10 @@ final class JobSeekerService
             throw new HttpException(500, 'JB_ACCOUNT_URL is not configured.');
         }
         $token = substr(strtr(rtrim(base64_encode(random_bytes(1200)), '='), '+/', '-_'), 0, 200);
+        // UTC: the job board API accepts the token for 60 seconds measured on its own (UTC) clock.
         $this->db->execute(
             'INSERT INTO "ImpersonationLog" ("Token", "AdminUserId", "AspNetUserId", "DateTokenCreated") VALUES (:token, :admin, :id, :now)',
-            ['token' => $token, 'admin' => $currentAdminId, 'id' => $id, 'now' => Database::now()],
+            ['token' => $token, 'admin' => $currentAdminId, 'id' => $id, 'now' => Database::utcNow()],
         );
 
         return $this->config->jbAccountUrl . '#/impersonate/' . $token . '/' . rawurlencode($returnUrl);
