@@ -4,12 +4,12 @@ services:
         container_name: jb-dotnet-build
         scale: 0
         build:
-            context: .
+            context: ./dotnet
             dockerfile: ./dotnet-build.Dockerfile
     web:
         container_name: web
         build:
-            context: .
+            context: ./dotnet
             dockerfile: ./WorkBC.Web/Dockerfile
             args:
                 COMMIT_SHA: ${COMMIT_SHA}
@@ -24,7 +24,7 @@ services:
             - .env
     admin:
         build:
-            context: ./WorkBC.Admin.V2
+            context: ./admin
             dockerfile: Dockerfile
         ports:
             - "8080:8080"
@@ -38,18 +38,18 @@ services:
         container_name: importers-innovibe
         scale: 0
         build:
-            context: ./WorkBC.Importers.Innovibe
+            context: ./importers/innovibe
             dockerfile: Dockerfile
         env_file:
             - .env
         environment:
             - DB_HOST=postgres
             - DB_NAME=jobboard
-    importers-federal-v2:
-        container_name: importers-federal-v2
+    importers-federal:
+        container_name: importers-federal
         scale: 0
         build:
-            context: ./WorkBC.Importers.Federal.V2
+            context: ./importers/federal
             dockerfile: Dockerfile
         env_file:
             - .env
@@ -66,11 +66,11 @@ services:
         environment:
             - DB_HOST=postgres
             - DB_NAME=jobboard
-    indexers-federal-v2:
-        container_name: indexers-federal-v2
+    indexers-federal:
+        container_name: indexers-federal
         scale: 0
         build:
-            context: ./WorkBC.Indexers.Federal.V2
+            context: ./indexers/federal
             dockerfile: Dockerfile
         env_file:
             - .env
@@ -78,11 +78,11 @@ services:
             - DB_HOST=postgres
             - DB_NAME=jobboard
             - ELASTIC_URL=http://elasticsearch:9200
-    indexers-innovibe-v2:
-        container_name: indexers-innovibe-v2
+    indexers-innovibe:
+        container_name: indexers-innovibe
         scale: 0
         build:
-            context: ./WorkBC.Indexers.Innovibe.V2
+            context: ./indexers/innovibe
             dockerfile: Dockerfile
         env_file:
             - .env
@@ -90,11 +90,11 @@ services:
             - DB_HOST=postgres
             - DB_NAME=jobboard
             - ELASTIC_URL=http://elasticsearch:9200
-    notifications-jobalerts-v2:
-        container_name: notifications-jobalerts-v2
+    notifications-jobalerts:
+        container_name: notifications-jobalerts
         scale: 0
         build:
-            context: ./WorkBC.Notifications.JobAlerts.V2
+            context: ./notifications/job-alerts
             dockerfile: Dockerfile
         env_file:
             - .env
@@ -106,7 +106,7 @@ services:
         container_name: migration-runner
         scale: 0
         build:
-            context: .
+            context: ./dotnet
             dockerfile: ./EFMigrationRunner/Dockerfile
         environment:
             - ASPNETCORE_ENVIRONMENT=Development
@@ -115,7 +115,7 @@ services:
     dotnet-cli:
         container_name: dotnet-cli
         build:
-            context: .
+            context: ./dotnet
             dockerfile: ./dotnet-cli.Dockerfile
         env_file:
             - .env
