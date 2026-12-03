@@ -14,7 +14,10 @@ import { Login, NotAuthorized } from './pages/Login';
 import { ReportPage } from './pages/ReportPage';
 import { ReportsHome } from './pages/ReportsHome';
 import { SystemSettings } from './pages/SystemSettings';
+import { initTheme } from './theme';
 import './styles.css';
+
+initTheme();
 
 function Protected() {
   const { loading, error, me } = useAuth();
