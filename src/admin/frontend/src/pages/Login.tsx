@@ -5,7 +5,10 @@ import { useAuth } from '../auth';
 import { Alert, Button, Spinner } from '../components/ui';
 
 /** Only same-site paths are accepted as a return target. */
-const safePath = (path: string | null) => (path && path.startsWith('/') && !path.startsWith('//') && !path.startsWith('/login') ? path : '/');
+// Same rule as AuthService::safeReturnPath on the server: a same-site relative path made of plain URL
+// characters only, so a backslash or control character cannot turn it into an off-site destination.
+const SAFE_PATH = /^\/(?!\/)[A-Za-z0-9/_\-?=&%.]*$/;
+const safePath = (path: string | null) => (path && SAFE_PATH.test(path) && !path.startsWith('/login') ? path : '/');
 
 export function Login() {
   const { loading, me } = useAuth();
