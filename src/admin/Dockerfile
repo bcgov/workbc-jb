@@ -31,7 +31,9 @@ FROM php:8.3.37-apache-bookworm
 # libpq5 and libzip4 are named explicitly so they survive the --auto-remove of the -dev packages.
 # zip is needed for the Excel exports. tzdata is (re)installed so the OS zoneinfo is bookworm's
 # 2026b-0+deb12u1 or newer; 2026b is the release that encodes B.C.'s permanent UTC-7 from 2026-11-01.
+# apt-get upgrade pulls in the Debian security updates published since the base image was built.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libpq5 libpq-dev libzip4 libzip-dev tzdata \
     && docker-php-ext-install pdo_pgsql zip \
     && apt-get purge -y --auto-remove libpq-dev libzip-dev \

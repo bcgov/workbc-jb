@@ -43,7 +43,9 @@ FROM php:8.3.37-cli-bookworm
 # build. libpq5 is named explicitly so it survives the --auto-remove of libpq-dev.
 # tzdata is (re)installed so the OS zoneinfo is bookworm's 2026b-0+deb12u1 or newer;
 # 2026b is the release that encodes B.C.'s permanent UTC-7 from 2026-11-01.
+# apt-get upgrade pulls in the Debian security updates published since the base image was built.
 RUN apt-get update \
+    && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends tzdata \
     && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /etc/apt/trusted.gpg.d/postgresql.asc \
     && echo "deb http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
