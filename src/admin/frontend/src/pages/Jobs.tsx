@@ -2,7 +2,7 @@ import { ExternalLink, History, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { Alert, Badge, Card, ConfirmDialog, EmptyState, IconButton, Modal, PageHeader, Pagination, Segmented, SortHeader, Spinner, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, ConfirmDialog, DEFAULT_PAGE_SIZE, EmptyState, IconButton, Modal, PageHeader, Pagination, Segmented, SortHeader, Spinner, useToast } from '../components/ui';
 import { formatDate, formatDateTime } from '../format';
 import { useDebounced, useLoad } from '../hooks';
 
@@ -74,7 +74,7 @@ export function Jobs() {
   const sort = params.get('sort') ?? 'datePosted';
   const dir = (params.get('dir') ?? 'desc') as 'asc' | 'desc';
   const page = Number(params.get('page') ?? 1);
-  const pageSize = Number(params.get('pageSize') ?? 25);
+  const pageSize = Number(params.get('pageSize') ?? DEFAULT_PAGE_SIZE);
   const [historyFor, setHistoryFor] = useState<Job | null>(null);
   const [deleting, setDeleting] = useState<Job | null>(null);
 
@@ -92,6 +92,11 @@ export function Jobs() {
     [debounced, filter, sort, dir, page, pageSize],
   );
 
+  const reset = () => {
+    setSearch('');
+    setParams(params.has('pageSize') ? { pageSize: params.get('pageSize')! } : {}, { replace: true });
+  };
+
   const onSort = (column: string) => update({ sort: column, dir: sort === column && dir === 'asc' ? 'desc' : 'asc', page: 1 });
   const header = (label: string, column: string) => <SortHeader label={label} column={column} sort={sort} dir={dir} onSort={onSort} />;
 
@@ -104,7 +109,7 @@ export function Jobs() {
             <Search size={16} aria-hidden />
             <input
               type="search"
-              placeholder="Search by job title, job ID, employer or city"
+              placeholder="Search by job title, job ID, job posting URL, employer or city"
               aria-label="Search job postings"
               value={search}
               onChange={(e) => {
@@ -123,6 +128,9 @@ export function Jobs() {
               { value: 'external', label: 'External' },
             ]}
           />
+          <Button variant="ghost" onClick={reset}>
+            Reset search
+          </Button>
         </div>
 
         {error && <Alert kind="error">{error}</Alert>}
@@ -176,9 +184,12 @@ export function Jobs() {
                           <IconButton label={`History of ${job.title || job.jobId}`} onClick={() => setHistoryFor(job)}>
                             <History size={16} />
                           </IconButton>
-                          <IconButton label={`Delete ${job.title || job.jobId}`} className="danger" onClick={() => setDeleting(job)}>
-                            <Trash2 size={16} />
-                          </IconButton>
+                          {/* National Job Bank postings come back with the next import, so only external ones can be removed. */}
+                          {job.jobSourceId !== 1 && (
+                            <IconButton label={`Delete ${job.title || job.jobId}`} className="danger" onClick={() => setDeleting(job)}>
+                              <Trash2 size={16} />
+                            </IconButton>
+                          )}
                         </td>
                       </tr>
                     ))}

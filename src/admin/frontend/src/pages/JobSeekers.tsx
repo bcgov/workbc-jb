@@ -2,7 +2,7 @@ import { Eye, History, Lock, LogIn, Pencil, Search, Trash2, Unlock, UserCheck, U
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, IconButton, PageHeader, Pagination, Segmented, SortHeader, Spinner, statusTone, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, ConfirmDialog, DEFAULT_PAGE_SIZE, EmptyState, IconButton, PageHeader, Pagination, Segmented, SortHeader, Spinner, statusTone, useToast } from '../components/ui';
 import { formatDate } from '../format';
 import { useDebounced, useLoad } from '../hooks';
 
@@ -28,7 +28,7 @@ interface Row {
 
 interface Result {
   total: number;
-  counts: { active: number; deactivated: number; pending: number; deleted: number };
+  counts: { all: number; active: number; deactivated: number; pending: number; deleted: number };
   data: Row[];
 }
 
@@ -52,7 +52,7 @@ export function JobSeekers() {
   const sort = params.get('sort') ?? 'lastName';
   const dir = (params.get('dir') ?? 'asc') as 'asc' | 'desc';
   const page = Number(params.get('page') ?? 1);
-  const pageSize = Number(params.get('pageSize') ?? 25);
+  const pageSize = Number(params.get('pageSize') ?? DEFAULT_PAGE_SIZE);
   const [action, setAction] = useState<Action | null>(null);
 
   const update = (changes: Record<string, string | number>) => {
@@ -85,7 +85,10 @@ export function JobSeekers() {
   };
 
   const counts = data?.counts;
-  const all = counts ? counts.active + counts.deactivated + counts.pending + counts.deleted : null;
+  const reset = () => {
+    setSearch('');
+    setParams(params.has('pageSize') ? { pageSize: params.get('pageSize')! } : {}, { replace: true });
+  };
   const tab = (label: string, count: number | null | undefined) => (
     <>
       {label} {count !== null && count !== undefined && <span className="count">{count.toLocaleString()}</span>}
@@ -123,13 +126,16 @@ export function JobSeekers() {
             value={status}
             onChange={(value) => update({ status: value, page: 1 })}
             options={[
-              { value: '', label: tab('All', all) },
+              { value: '', label: tab('All', counts?.all) },
               { value: 'Active', label: tab('Active', counts?.active) },
               { value: 'Pending', label: tab('Pending', counts?.pending) },
               { value: 'Deactivated', label: tab('Deactivated', counts?.deactivated) },
               { value: 'Deleted', label: tab('Deleted', counts?.deleted) },
             ]}
           />
+          <Button variant="ghost" onClick={reset}>
+            Reset search
+          </Button>
         </div>
 
         {error && <Alert kind="error">{error}</Alert>}

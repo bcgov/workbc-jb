@@ -111,6 +111,8 @@ final class JobSeekerService
         return [
             'total' => $total,
             'counts' => [
+                // Every matching account, including the odd one whose status is none of the four below.
+                'all' => $matching,
                 'active' => $counts['Active'],
                 'deactivated' => $counts['Deactivated'],
                 'pending' => $counts['Pending'],

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Info, Loader2, X, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Info, Loader2, X, XCircle } from 'lucide-react';
 import { ButtonHTMLAttributes, createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 // ------------------------------------------------------------------ buttons
@@ -217,6 +217,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 // --------------------------------------------------------------- pagination
 
+export const PAGE_SIZES = [50, 75, 100, 125];
+export const DEFAULT_PAGE_SIZE = PAGE_SIZES[0];
+
 export function Pagination({ page, pageSize, total, onPage, onPageSize }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; onPageSize: (size: number) => void }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -229,11 +232,14 @@ export function Pagination({ page, pageSize, total, onPage, onPageSize }: { page
         <label className="muted">
           Rows{' '}
           <select value={pageSize} onChange={(e) => onPageSize(Number(e.target.value))}>
-            {[10, 25, 50, 100].map((n) => (
+            {PAGE_SIZES.map((n) => (
               <option key={n}>{n}</option>
             ))}
           </select>
         </label>
+        <IconButton label="First page" disabled={page <= 1} onClick={() => onPage(1)}>
+          <ChevronsLeft size={18} />
+        </IconButton>
         <IconButton label="Previous page" disabled={page <= 1} onClick={() => onPage(page - 1)}>
           <ChevronLeft size={18} />
         </IconButton>
@@ -242,6 +248,9 @@ export function Pagination({ page, pageSize, total, onPage, onPageSize }: { page
         </span>
         <IconButton label="Next page" disabled={page >= pages} onClick={() => onPage(page + 1)}>
           <ChevronRight size={18} />
+        </IconButton>
+        <IconButton label="Last page" disabled={page >= pages} onClick={() => onPage(pages)}>
+          <ChevronsRight size={18} />
         </IconButton>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { ArrowLeft, Pin, PinOff, Send } from 'lucide-react';
+import { ArrowLeft, Pin, PinOff, Printer, Send } from 'lucide-react';
 import { FormEvent, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api';
@@ -55,6 +55,13 @@ export function JobSeekerActivity() {
     }
   };
 
+  /** Prints the comments alone: the rest of the page is hidden for the duration of the print dialog. */
+  const printComments = () => {
+    document.body.classList.add('print-comments');
+    window.addEventListener('afterprint', () => document.body.classList.remove('print-comments'), { once: true });
+    window.print();
+  };
+
   const header = history.data?.header ?? comments.data?.header;
   const loadError = history.error ?? comments.error;
   if (loadError && !header) return <Alert kind="error">{loadError}</Alert>;
@@ -79,8 +86,15 @@ export function JobSeekerActivity() {
       />
 
       <div className="grid grid-2">
-        <Card title="Comments">
-          <form onSubmit={addComment}>
+        <Card
+          title="Comments"
+          actions={
+            <Button size="sm" icon={<Printer size={16} />} disabled={sorted.length === 0} onClick={printComments}>
+              Print comments
+            </Button>
+          }
+        >
+          <form onSubmit={addComment} className="comment-form">
             <Field label="Add a comment" error={error}>
               <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
             </Field>
@@ -112,7 +126,7 @@ export function JobSeekerActivity() {
           )}
         </Card>
 
-        <Card title="Account history">
+        <Card title="Account history" className="history-card">
           {history.loading && !history.data ? (
             <Spinner />
           ) : !history.data || history.data.items.length === 0 ? (

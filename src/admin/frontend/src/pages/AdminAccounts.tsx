@@ -2,7 +2,7 @@ import { Lock, Pencil, Search, Trash2, Unlock, UserPlus } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../api';
 import { useAuth } from '../auth';
-import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Modal, PageHeader, Spinner, useToast } from '../components/ui';
+import { Alert, Badge, Button, Card, ConfirmDialog, EmptyState, Field, IconButton, Modal, PageHeader, SortHeader, Spinner, useToast } from '../components/ui';
 import { formatDateTime } from '../format';
 import { useLoad } from '../hooks';
 
@@ -26,6 +26,8 @@ interface Admin {
   lock: AdminLock | null;
   readOnly?: boolean;
 }
+type SortColumn = 'displayName' | 'samAccountName' | 'adminLevel' | 'dateLastLogin' | 'dateCreated' | 'dateUpdated';
+
 interface Level {
   id: number;
   name: string;
@@ -220,8 +222,31 @@ export function AdminAccounts() {
   const [confirm, setConfirm] = useState<{ kind: 'delete' | 'unlock'; admin: Admin } | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
 
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<SortColumn>('displayName');
+  const [dir, setDir] = useState<'asc' | 'desc'>('asc');
+
   const levels = lookups.data?.adminLevels ?? [];
-  const rows = (data ?? []).filter((admin) => showDeleted || !admin.deleted);
+  const term = search.trim().toLowerCase();
+  const rows = (data ?? [])
+    .filter((admin) => showDeleted || !admin.deleted)
+    .filter((admin) => term === '' || admin.displayName.toLowerCase().includes(term) || admin.samAccountName.toLowerCase().includes(term))
+    .sort((a, b) => {
+      const [x, y] = [a[sort] ?? '', b[sort] ?? ''];
+      const order = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { sensitivity: 'base' });
+      return dir === 'asc' ? order : -order;
+    });
+  const onSort = (column: string) => {
+    setDir(sort === column && dir === 'asc' ? 'desc' : 'asc');
+    setSort(column as SortColumn);
+  };
+  const header = (label: string, column: SortColumn) => <SortHeader label={label} column={column} sort={sort} dir={dir} onSort={onSort} />;
+  const reset = () => {
+    setSearch('');
+    setShowDeleted(false);
+    setSort('displayName');
+    setDir('asc');
+  };
   const tone = (level: number) => (level === Math.max(...levels.map((l) => l.id), 0) ? 'blue' : 'neutral');
 
   return (
@@ -237,26 +262,33 @@ export function AdminAccounts() {
       />
       <Card>
         <div className="toolbar">
+          <div className="search grow">
+            <Search size={16} aria-hidden />
+            <input type="search" placeholder="Search by name or IDIR" aria-label="Search admin accounts" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
           <label className="check">
             <input type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted accounts
           </label>
+          <Button variant="ghost" onClick={reset}>
+            Reset search
+          </Button>
         </div>
         {error && <Alert kind="error">{error}</Alert>}
         {loading && !data ? (
           <Spinner />
         ) : rows.length === 0 ? (
-          <EmptyState>No admin accounts.</EmptyState>
+          <EmptyState>{term ? 'No admin accounts match your search.' : 'No admin accounts.'}</EmptyState>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>IDIR username</th>
-                  <th>Account type</th>
-                  <th>Last sign-in</th>
-                  <th>Created</th>
-                  <th>Updated</th>
+                  {header('Name', 'displayName')}
+                  {header('IDIR username', 'samAccountName')}
+                  {header('Account type', 'adminLevel')}
+                  {header('Last sign-in', 'dateLastLogin')}
+                  {header('Created', 'dateCreated')}
+                  {header('Updated', 'dateUpdated')}
                   <th>
                     <span className="sr-only">Actions</span>
                   </th>

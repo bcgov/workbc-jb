@@ -53,9 +53,15 @@ final class JobService
         $searchBy = mb_strtolower(trim($search));
 
         if ($searchBy !== '') {
-            $where = '(j."JobId" LIKE :s OR LOWER(j."ExternalSourceUrl") = :searchBy) AND j."IsActive" = true AND j."ExpireDate" > :now';
+            $match = 'j."JobId" LIKE :s OR LOWER(j."ExternalSourceUrl") = :searchBy';
             $params['s'] = self::searchTerm($searchBy);
             $params['searchBy'] = $searchBy;
+            if (!self::isUrl($searchBy)) {
+                // Plain text is also looked for anywhere in the job title, employer and city.
+                $match .= ' OR j."Title" ILIKE :text OR j."EmployerName" ILIKE :text OR j."City" ILIKE :text';
+                $params['text'] = '%' . self::escapeLike($searchBy) . '%';
+            }
+            $where = "j.\"IsActive\" = true AND j.\"ExpireDate\" > :now AND ({$match})";
             if ($filter === 'federal') {
                 $where .= ' AND j."JobSourceId" = 1';
             } elseif ($filter === 'external') {
@@ -94,32 +100,44 @@ final class JobService
      */
     public static function searchTerm(string $searchBy): string
     {
-        foreach (['workbc.ca', 'jobbank.gc.ca', 'localhost', 'idir.'] as $marker) {
-            if (str_contains($searchBy, $marker)) {
-                if (preg_match('~job-details/([a-z0-9]+)~', $searchBy, $m)) {
-                    return self::escapeLike($m[1]);
+        if (self::isUrl($searchBy)) {
+            if (preg_match('~job-details/([a-z0-9]+)~', $searchBy, $m)) {
+                return self::escapeLike($m[1]);
+            }
+            if (preg_match_all('/\d+/', $searchBy, $m)) {
+                $numbers = $m[0];
+                // Longest run of digits wins; ties go to the larger number.
+                usort($numbers, static fn (string $a, string $b): int => [strlen($b), $b] <=> [strlen($a), $a]);
+                if (strlen($numbers[0]) > 6) {
+                    return $numbers[0];
                 }
-                if (preg_match_all('/\d+/', $searchBy, $m)) {
-                    $numbers = $m[0];
-                    // Longest run of digits wins; ties go to the larger number.
-                    usort($numbers, static fn (string $a, string $b): int => [strlen($b), $b] <=> [strlen($a), $a]);
-                    if (strlen($numbers[0]) > 6) {
-                        return $numbers[0];
-                    }
-                }
-                break;
             }
         }
 
         return self::escapeLike($searchBy) . '%';
     }
 
+    /** Whether the search text is a pasted job board / Job Bank address rather than an id or words. */
+    public static function isUrl(string $searchBy): bool
+    {
+        foreach (['workbc.ca', 'jobbank.gc.ca', 'localhost', 'idir.'] as $marker) {
+            if (str_contains($searchBy, $marker)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Removes a job from the job board: SQL first, then Elasticsearch; the SQL rolls back if the index delete fails. */
     public function delete(string $jobId, int $currentAdminId): void
     {
-        $job = $this->db->first('SELECT "JobId", "IsActive" FROM "Jobs" WHERE "JobId" = :id', ['id' => $jobId]);
+        $job = $this->db->first('SELECT "JobId", "IsActive", "JobSourceId" FROM "Jobs" WHERE "JobId" = :id', ['id' => $jobId]);
         if ($job === null) {
             throw HttpException::notFound('Job not found');
+        }
+        if ((int) $job['JobSourceId'] === self::SOURCE_FEDERAL) {
+            throw new HttpException(422, 'National Job Bank postings cannot be deleted here.');
         }
 
         $this->db->transaction(function () use ($jobId, $currentAdminId): void {

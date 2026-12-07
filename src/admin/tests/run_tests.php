@@ -148,6 +148,8 @@ $check('job id prefix', 'abc%', JobService::searchTerm('abc'));
 $check('like wildcards escaped', '50\\%\\_x%', JobService::searchTerm('50%_x'));
 $check('job board url', 'cmngcwkx000b414hoydcgrydd', JobService::searchTerm('https://www.workbc.ca/search-and-prepare-job/find-jobs#/job-details/cmngcwkx000b414hoydcgrydd'));
 $check('job bank url', '44123456', JobService::searchTerm('https://www.jobbank.gc.ca/jobsearch/jobposting/44123456?source=searchresults'));
+$check('pasted address is a url', true, JobService::isUrl('https://www.workbc.ca/x#/job-details/abc'));
+$check('words are not a url', false, JobService::isUrl('baker'));
 
 $params = [];
 $check('empty search', 'TRUE', JobSeekerService::searchPredicate('  ', $params));
