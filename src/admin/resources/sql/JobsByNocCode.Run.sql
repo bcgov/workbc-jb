@@ -59,6 +59,7 @@ LEFT OUTER JOIN period_jobs j ON j."NocCodeId2021" = nc."Id"
 {categoryPredicate}
 GROUP BY nc."Code"
   ,nc."Title"
-ORDER BY Sum(j."PositionsAvailable") DESC
+-- Coalesce: Postgres sorts NULL first in descending order, which put every NOC code without jobs on top.
+ORDER BY Coalesce(Sum(j."PositionsAvailable"), 0) DESC
   ,Count(j."JobId") DESC
   ,nc."Code";

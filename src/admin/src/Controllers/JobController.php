@@ -23,7 +23,7 @@ final class JobController
             $r->str('sort', 'datePosted'),
             $r->str('dir', 'desc'),
             max(1, $r->int('page', 1)),
-            min(100, max(10, $r->int('pageSize', 25))),
+            min(125, max(10, $r->int('pageSize', 50))),
         ));
     }
 

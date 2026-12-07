@@ -308,4 +308,7 @@ td.actions { white-space: nowrap; text-align: right; }
   .table-wrap { border: 0; overflow: visible; }
   thead th { position: static; }
   .chart { break-inside: avoid; }
+  .print-comments .history-card, .print-comments .comment-form, .print-comments .comment .icon-btn { display: none !important; }
+  .print-comments .grid { display: block; }
+  .comment { break-inside: avoid; }
 }

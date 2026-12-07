@@ -53,13 +53,15 @@ interface Definition {
   years: 'jobYears' | 'jobSeekerYears';
   jobSource?: boolean;
   region?: 'optional' | 'city';
+  /** Also offer the regions that are hidden on the job board (Outside BC, Virtual Jobs, …). */
+  hiddenRegions?: boolean;
   accountType?: boolean;
   cityType?: boolean;
   noc?: boolean;
 }
 
 const DEFINITIONS: Record<string, Definition> = {
-  'job-seeker-account': { period: 'matrix', years: 'jobSeekerYears', region: 'optional', accountType: true },
+  'job-seeker-account': { period: 'matrix', years: 'jobSeekerYears', region: 'optional', hiddenRegions: true, accountType: true },
   'job-seeker-detail': { period: 'optionalRange', years: 'jobSeekerYears' },
   'job-seekers-by-city': { period: 'optionalRange', years: 'jobSeekerYears', cityType: true, region: 'city' },
   'job-seekers-by-location': { period: 'matrix', years: 'jobSeekerYears' },
@@ -138,7 +140,7 @@ function toQuery(definition: Definition, params: Params): Params {
     if (params.dateType !== 'monthly') drop('monthlyRangeType', 'monthlyStartYear', 'monthlyStartMonth', 'monthlyEndYear', 'monthlyEndMonth');
   }
   if (definition.period === 'optionalRange' && params.dateType !== 'period') drop('startDate', 'endDate');
-  if (definition.region === 'city' && params.reportType !== 'region' && params.reportType !== 'top10byRegion') drop('regionId');
+  if (definition.region === 'city' && params.reportType !== 'region') drop('regionId');
   if (definition.noc && params.nocCategoryLevel === 'all') drop('nocCode');
   return query;
 }
@@ -178,7 +180,7 @@ function ParameterForm({ definition, lookups, params, setParams, errors }: { def
   const years = yearOptions(lookups[definition.years], [params.fiscalYearFrom, params.fiscalYearTo, params.weeklyYear, params.monthlyStartYear, params.monthlyEndYear]);
   const fiscalLabel = (year: number) => `${year - 1}/${String(year).slice(2)}`;
   const showDates = definition.period === 'range' || (definition.period === 'optionalRange' && params.dateType === 'period');
-  const regionNeeded = definition.region === 'city' && (params.reportType === 'region' || params.reportType === 'top10byRegion');
+  const regionNeeded = definition.region === 'city' && params.reportType === 'region';
 
   const setRangeType = (type: string) => {
     const preset = monthlyPreset(type);
@@ -208,7 +210,7 @@ function ParameterForm({ definition, lookups, params, setParams, errors }: { def
             <option value="top20">Top 20 cities</option>
             <option value="all">All cities</option>
             <option value="region">All cities in a region</option>
-            <option value="top10byRegion">Top 10 cities in a region</option>
+            <option value="top10byRegion">Top 10 cities in each region</option>
           </select>
         </Field>
       )}
@@ -217,7 +219,7 @@ function ParameterForm({ definition, lookups, params, setParams, errors }: { def
         <Field label="Region" error={errors.regionId}>
           <select value={params.regionId} onChange={(e) => set({ regionId: e.target.value })}>
             <option value="">All regions</option>
-            {lookups.regions.map((r) => (
+            {(definition.hiddenRegions ? lookups.regionsIncludingHidden : lookups.regions).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.name}
               </option>
