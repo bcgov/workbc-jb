@@ -3,7 +3,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { api, ApiError, saveBlob } from '../api';
 import { ColumnChart, RankChart, Series, TrendChart } from '../components/Charts';
-import { Alert, Button, Card, EmptyState, Field, PageHeader, Segmented, Spinner, useToast } from '../components/ui';
+import { Alert, Button, Card, EmptyState, Field, PageHeader, Segmented, SortHeader, Spinner, useToast } from '../components/ui';
 import { formatNumber, isoDate, MONTHS } from '../format';
 import { useLoad } from '../hooks';
 import { REPORTS } from './ReportsHome';
@@ -98,6 +98,41 @@ function monthlyPreset(type: string, now = new Date()): [number, number, number,
   }
 }
 
+/** Start/end date of the date-range presets, as ISO dates. */
+function datePreset(type: string, now = new Date()): [string, string] | null {
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const range = (start: Date, end: Date = now): [string, string] => [isoDate(start), isoDate(end)];
+  // Fiscal years run April to March; this is the calendar year the current one started in.
+  const fiscalStart = month <= 2 ? year - 1 : year;
+  switch (type) {
+    case 'p30':
+      return range(new Date(year, month, day - 29));
+    case 'tw':
+      return range(new Date(year, month, day - now.getDay()));
+    case 'lw':
+      return range(new Date(year, month, day - now.getDay() - 7), new Date(year, month, day - now.getDay() - 1));
+    case 'tm':
+      return range(new Date(year, month, 1));
+    case 'lm':
+      return range(new Date(year, month - 1, 1), new Date(year, month, 0));
+    case 'ty':
+      return range(new Date(year, 0, 1));
+    case 'ly':
+      return range(new Date(year - 1, 0, 1), new Date(year - 1, 11, 31));
+    case 'tfy':
+      return range(new Date(fiscalStart, 3, 1));
+    case 'lfy':
+      return range(new Date(fiscalStart - 1, 3, 1), new Date(fiscalStart, 2, 31));
+    default:
+      return null;
+  }
+}
+
+/** Reports whose result tables can be re-sorted by clicking a column heading. */
+const SORTABLE = new Set(['jobs-by-city', 'job-seekers-by-city', 'jobs-by-industry', 'noc-code-summary', 'top-20-noc-codes']);
+
 function defaults(definition: Definition): Params {
   const now = new Date();
   const params: Params = {};
@@ -116,10 +151,8 @@ function defaults(definition: Definition): Params {
       weeklyMonth: String(now.getMonth() + 1),
     });
   } else {
-    const start = new Date(now);
-    start.setDate(start.getDate() - 30);
-    params.startDate = isoDate(start);
-    params.endDate = isoDate(now);
+    const [startDate, endDate] = datePreset('p30', now)!;
+    Object.assign(params, { dateRangeType: 'p30', startDate, endDate });
     if (definition.period === 'optionalRange') params.dateType = 'any';
   }
   if (definition.jobSource) params.jobSourceId = '0';
@@ -134,6 +167,7 @@ function defaults(definition: Definition): Params {
 function toQuery(definition: Definition, params: Params): Params {
   const query = { ...params };
   const drop = (...keys: string[]) => keys.forEach((key) => delete query[key]);
+  drop('dateRangeType');
   if (definition.period === 'matrix') {
     if (params.dateType !== 'yearly') drop('fiscalYearFrom', 'fiscalYearTo');
     if (params.dateType !== 'weekly') drop('weeklyYear', 'weeklyMonth');
@@ -181,6 +215,11 @@ function ParameterForm({ definition, lookups, params, setParams, errors }: { def
   const fiscalLabel = (year: number) => `${year - 1}/${String(year).slice(2)}`;
   const showDates = definition.period === 'range' || (definition.period === 'optionalRange' && params.dateType === 'period');
   const regionNeeded = definition.region === 'city' && params.reportType === 'region';
+
+  const setDateRangeType = (type: string) => {
+    const preset = datePreset(type);
+    set(preset ? { dateRangeType: type, startDate: preset[0], endDate: preset[1] } : { dateRangeType: type });
+  };
 
   const setRangeType = (type: string) => {
     const preset = monthlyPreset(type);
@@ -297,11 +336,25 @@ function ParameterForm({ definition, lookups, params, setParams, errors }: { def
       )}
       {showDates && (
         <>
+          <Field label="Date range">
+            <select value={params.dateRangeType} onChange={(e) => setDateRangeType(e.target.value)}>
+              <option value="p30">Past 30 days</option>
+              <option value="tw">This week</option>
+              <option value="lw">Last week</option>
+              <option value="tm">This month</option>
+              <option value="lm">Last month</option>
+              <option value="ty">This calendar year</option>
+              <option value="ly">Last calendar year</option>
+              <option value="tfy">This fiscal year</option>
+              <option value="lfy">Last fiscal year</option>
+              <option value="custom">Custom range</option>
+            </select>
+          </Field>
           <Field label="From" required error={errors.startDate}>
-            <input type="date" value={params.startDate} max={isoDate(new Date())} onChange={(e) => set({ startDate: e.target.value })} />
+            <input type="date" value={params.startDate} max={isoDate(new Date())} onChange={(e) => set({ dateRangeType: 'custom', startDate: e.target.value })} />
           </Field>
           <Field label="To" required error={errors.endDate}>
-            <input type="date" value={params.endDate} max={isoDate(new Date())} onChange={(e) => set({ endDate: e.target.value })} />
+            <input type="date" value={params.endDate} max={isoDate(new Date())} onChange={(e) => set({ dateRangeType: 'custom', endDate: e.target.value })} />
           </Field>
         </>
       )}
@@ -415,7 +468,79 @@ function ChartBlock({ chart }: { chart: ReportChart }) {
   return <ColumnChart data={chart.data} series={chart.series} stacked={chart.type === 'stacked'} />;
 }
 
-function ReportView({ report }: { report: Report }) {
+const cellText = (cell: Cell) => (typeof cell === 'number' ? formatNumber(cell) : (cell ?? ''));
+
+function compareCells(a: Cell, b: Cell): number {
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (a === null || a === '') return b === null || b === '' ? 0 : -1;
+  if (b === null || b === '') return 1;
+  return String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
+}
+
+function ReportTableView({ table, sortable }: { table: ReportTable; sortable: boolean }) {
+  // Unsorted, the rows keep the order the report produced them in.
+  const [sort, setSort] = useState<{ column: number; dir: 'asc' | 'desc' } | null>(null);
+  useEffect(() => setSort(null), [table]);
+
+  const rows = useMemo(() => {
+    if (!sort) return table.rows;
+    const sign = sort.dir === 'asc' ? 1 : -1;
+    return [...table.rows].sort((a, b) => sign * compareCells(a[sort.column], b[sort.column]));
+  }, [table, sort]);
+
+  // Text columns start A–Z, number columns start with the largest.
+  const onSort = (key: string) => {
+    const column = Number(key);
+    const first = table.columns[column]?.align === 'right' ? 'desc' : 'asc';
+    setSort((current) => (current?.column === column ? { column, dir: current.dir === 'asc' ? 'desc' : 'asc' } : { column, dir: first }));
+  };
+
+  return (
+    <Card title={table.title ?? undefined}>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {table.columns.map((column, c) =>
+                sortable ? (
+                  <SortHeader key={c} label={column.label} column={String(c)} sort={String(sort?.column ?? '')} dir={sort?.dir ?? 'asc'} onSort={onSort} align={column.align === 'right' ? 'right' : undefined} />
+                ) : (
+                  <th key={c} className={column.align === 'right' ? 'num' : ''}>
+                    {column.label}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r}>
+                {row.map((cell, c) => (
+                  <td key={c} className={table.columns[c]?.align === 'right' ? 'num' : ''}>
+                    {cellText(cell)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+          {table.footer && (
+            <tfoot>
+              <tr>
+                {table.footer.map((cell, c) => (
+                  <th key={c} className={table.columns[c]?.align === 'right' ? 'num' : ''}>
+                    {cellText(cell)}
+                  </th>
+                ))}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function ReportView({ report, sortable }: { report: Report; sortable: boolean }) {
   const hasRows = report.tables.some((t) => t.rows.length > 0);
   return (
     <>
@@ -455,45 +580,7 @@ function ReportView({ report }: { report: Report }) {
           <EmptyState>No results for the selected parameters.</EmptyState>
         </Card>
       ) : (
-        report.tables.map((table, t) => (
-          <Card key={t} title={table.title ?? undefined}>
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    {table.columns.map((column, c) => (
-                      <th key={c} className={column.align === 'right' ? 'num' : ''}>
-                        {column.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {table.rows.map((row, r) => (
-                    <tr key={r}>
-                      {row.map((cell, c) => (
-                        <td key={c} className={table.columns[c]?.align === 'right' ? 'num' : ''}>
-                          {typeof cell === 'number' ? formatNumber(cell) : (cell ?? '')}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-                {table.footer && (
-                  <tfoot>
-                    <tr>
-                      {table.footer.map((cell, c) => (
-                        <th key={c} className={table.columns[c]?.align === 'right' ? 'num' : ''}>
-                          {typeof cell === 'number' ? formatNumber(cell) : (cell ?? '')}
-                        </th>
-                      ))}
-                    </tr>
-                  </tfoot>
-                )}
-              </table>
-            </div>
-          </Card>
-        ))
+        report.tables.map((table, t) => <ReportTableView key={t} table={table} sortable={sortable} />)
       )}
     </>
   );
@@ -640,7 +727,7 @@ export function ReportPage() {
       </Card>
 
       {error && <Alert kind="error">{error}</Alert>}
-      {running && !report ? <Spinner label="Running report…" /> : report ? <div style={{ opacity: running ? 0.6 : 1 }}><ReportView report={report} /></div> : !error && slug === 'job-seeker-detail' && (
+      {running && !report ? <Spinner label="Running report…" /> : report ? <div style={{ opacity: running ? 0.6 : 1 }}><ReportView report={report} sortable={SORTABLE.has(slug)} /></div> : !error && slug === 'job-seeker-detail' && (
         <Card>
           <EmptyState>Choose the registration dates and run the report. The screen shows the first rows; the Excel export contains them all.</EmptyState>
         </Card>

@@ -300,6 +300,7 @@ td.actions { white-space: nowrap; text-align: right; }
   .form-grid { grid-template-columns: 1fr; }
 }
 @media print {
+  .sort span { display: none; }
   body { background: #fff; }
   .sidebar, .topbar, .no-print, .env-banner, .toasts { display: none !important; }
   .shell { display: block; }
