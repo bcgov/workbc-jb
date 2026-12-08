@@ -10,6 +10,13 @@ By default each run fetches only jobs posted **yesterday and today**
 advertised regardless of date — useful for backfills after schema changes or
 prolonged outages.
 
+Once a day the scheduled run does a full import by itself: the run that starts
+in the `FULL_IMPORT_UTC_HOUR` hour (default `8`, the 01:00 Pacific run) behaves
+as if `--bulk` was passed. Innovibe keeps changing postings after their first
+day (NOC codes, salaries, locations), and the yesterday-only window never
+re-reads them, so without this the stored copy goes stale and jobs that became
+publishable stay hidden.
+
 The container also handles **expiry**: a separate Innovibe endpoint returns
 the canonical list of expired job ids; matching jobs in our DB are archived
 into `"ExpiredJobs"` and marked inactive in `"Jobs"`. This is authoritative —
@@ -148,6 +155,7 @@ cp .env.example .env
 |---|---|---|
 | `PAGE_SIZE` | `100` | Items per `/jobs` API page. |
 | `INCLUDE_NOC_UNMATCHED` | `false` | Forward jobs whose NOC code didn't match a Statistics Canada code. Usually you want these excluded — they're often miscoded postings. |
+| `FULL_IMPORT_UTC_HOUR` | `8` | UTC hour (0–23) of the scheduled run that imports the full feed, as `--bulk` does. Must match one of the CronJob's start hours (`0 2,8,14,20 * * *` → 8 is 01:00 Pacific). `off` disables it. |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`. |
 
 ## CLI Flags
