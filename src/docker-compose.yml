@@ -34,6 +34,14 @@ services:
             - DB_HOST=postgres
             - DB_NAME=jobboard
             - ELASTIC_URL=http://elasticsearch:9200
+    tester-portal:
+        build:
+            context: ./tester-portal
+            dockerfile: Dockerfile
+        ports:
+            - "8082:8080"
+        env_file:
+            - .env
     importers-innovibe:
         container_name: importers-innovibe
         scale: 0

@@ -1,0 +1,106 @@
+# WorkBC tester IP portal (src/tester-portal) — dev cluster, namespace app.
+#
+# Before applying, see src/tester-portal/README.md "Deploying" for the pieces that live outside
+# the cluster (IAM permissions, target group, CloudFront, DNS) and create the secret:
+#
+#   kubectl create secret generic tester-portal-secret -n app \
+#     --from-literal=APP_SECRET="$(openssl rand -base64 48)" \
+#     --from-literal=ORIGIN_VERIFY_SECRET='...'
+#
+# The Keycloak client is public, so there is no client secret.
+#
+# Apply with the image filled in:
+#   sed "s|__IMAGE__|<ecr-uri>/acl:<sha>|; s|__TARGET_GROUP_ARN__|<arn>|" yaml/tester-portal.yaml | kubectl apply -f -
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tester-portal-config
+  namespace: app
+data:
+  APP_ENV: "Development"
+  PUBLIC_URL: "https://dev-acl.workbc.ca"
+  KEYCLOAK_DOMAIN: "https://dev.loginproxy.gov.bc.ca"
+  KEYCLOAK_REALM: "standard"
+  KEYCLOAK_CLIENT_ID: "work-bc-self-service-portal-6836"
+  CLIENT_IP_SOURCE: "cloudfront-viewer-address"
+  IPV4_PROBE_URL: ""
+  IPV6_PROBE_URL: ""
+  WAF_SCOPE: "CLOUDFRONT"
+  WAF_REGION: "us-east-1"
+  WAF_IPV4_SET_NAME: "tester_ipv4"
+  WAF_IPV4_SET_ID: "298d14e2-2654-4b7f-b060-bad554d1387f"
+  WAF_IPV6_SET_NAME: "tester_ipv6"
+  WAF_IPV6_SET_ID: "e3cc9aaa-8cdf-46d8-95fd-2f8a55b3295a"
+  IPV6_PREFIX_LENGTH: "64"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jb-tester-portal
+  namespace: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: jb-tester-portal
+  template:
+    metadata:
+      labels:
+        app: jb-tester-portal
+    spec:
+      # Existing service account; its Pod Identity role (ses_mailer_role) carries the WAF IP set permissions.
+      serviceAccountName: ses-mailer-sa
+      containers:
+        - name: tester-portal
+          image: __IMAGE__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: tester-portal-config
+            - secretRef:
+                name: tester-portal-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jb-tester-portal-service
+  namespace: app
+spec:
+  type: NodePort
+  selector:
+    app: jb-tester-portal
+  ports:
+    - port: 8080
+      targetPort: 8080
+      nodePort: 30088
+      protocol: TCP
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: jb-tester-portal-tgb
+  namespace: app
+spec:
+  serviceRef:
+    name: jb-tester-portal-service
+    port: 8080
+  targetGroupARN: __TARGET_GROUP_ARN__
+  targetType: instance
