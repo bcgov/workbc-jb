@@ -1,0 +1,87 @@
+# WorkBC tester IP portal (src/tester-portal) — dev cluster, namespace app.
+#
+# The infrastructure team owns everything in front of the pod: DNS, the CloudFront distribution,
+# the load balancer rule and target group, and in the cluster the Service (port 80 -> 8080) with
+# its TargetGroupBinding. That Service selects pods labelled `app: webacl`, which is why the pods
+# below carry that label.
+#
+# Create the secret once:
+#
+#   kubectl create secret generic tester-portal-secret -n app \
+#     --from-literal=APP_SECRET="$(openssl rand -base64 48)" \
+#     --from-literal=ORIGIN_VERIFY_SECRET=''
+#
+# ORIGIN_VERIFY_SECRET stays empty until the distribution sends an X-Origin-Verify origin header.
+# The Keycloak client is public, so there is no client secret.
+#
+# Apply with the image, the Keycloak client ID and the two WAF IP set IDs filled in (they are
+# not kept in the repo):
+#   sed "s|__IMAGE__|<ecr-uri>/acl:<sha>|; s|__KEYCLOAK_CLIENT_ID__|<client-id>|; \
+#        s|__WAF_IPV4_SET_ID__|<id>|; s|__WAF_IPV6_SET_ID__|<id>|" \
+#     yaml/tester-portal.yaml | kubectl apply -f -
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tester-portal-config
+  namespace: app
+data:
+  APP_ENV: "Development"
+  PUBLIC_URL: "https://dev-acl.workbc.ca"
+  KEYCLOAK_DOMAIN: "https://dev.loginproxy.gov.bc.ca"
+  KEYCLOAK_REALM: "standard"
+  KEYCLOAK_CLIENT_ID: "__KEYCLOAK_CLIENT_ID__"
+  CLIENT_IP_SOURCE: "cloudfront-viewer-address"
+  IPV4_PROBE_URL: ""
+  IPV6_PROBE_URL: ""
+  WAF_SCOPE: "CLOUDFRONT"
+  WAF_REGION: "us-east-1"
+  WAF_IPV4_SET_NAME: "tester_ipv4"
+  WAF_IPV4_SET_ID: "__WAF_IPV4_SET_ID__"
+  WAF_IPV6_SET_NAME: "tester_ipv6"
+  WAF_IPV6_SET_ID: "__WAF_IPV6_SET_ID__"
+  IPV6_PREFIX_LENGTH: "64"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jb-tester-portal
+  namespace: app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: webacl
+  template:
+    metadata:
+      labels:
+        app: webacl
+    spec:
+      # Existing service account; its Pod Identity role carries the WAF IP set permissions.
+      serviceAccountName: ses-mailer-sa
+      containers:
+        - name: tester-portal
+          image: __IMAGE__
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: tester-portal-config
+            - secretRef:
+                name: tester-portal-secret
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

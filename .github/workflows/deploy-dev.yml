@@ -81,6 +81,7 @@ jobs:
           IMAGE10: ${{ env.IMAGE_ID }}/jb-importers-innovibe:${{ github.event.workflow_run.head_sha }}
           IMAGE11: ${{ env.IMAGE_ID }}/jb-cli-innovibe:${{ github.event.workflow_run.head_sha }}
           IMAGE12: ${{ env.IMAGE_ID }}/jb-importers-federal:${{ github.event.workflow_run.head_sha }}
+          IMAGE13: ${{ env.IMAGE_ID }}/acl:${{ github.event.workflow_run.head_sha }}
         run: |
           kubectl delete job jb-migrate -n app --ignore-not-found
           sed "s|__IMAGE__|$IMAGE|g" yaml/migrate.yaml | kubectl apply -f -
@@ -88,3 +89,7 @@ jobs:
           kubectl set image deployment/jb web=$IMAGE2 admin=$IMAGE3 cli=$IMAGE4 cli2=$IMAGE11 --namespace=app
           kubectl set image cronjob/jb-importer-indexer wanted-importer=$IMAGE10 federal-importer=$IMAGE12 wanted-indexer=$IMAGE7 federal-indexer=$IMAGE8 --namespace=app
           kubectl set image cronjob/jb-notifications notifications=$IMAGE9 --namespace=app
+          # The tester IP portal is created by hand from yaml/tester-portal.yaml; skip it until then.
+          if kubectl get deployment/jb-tester-portal --namespace=app >/dev/null 2>&1; then
+            kubectl set image deployment/jb-tester-portal tester-portal=$IMAGE13 --namespace=app
+          fi
