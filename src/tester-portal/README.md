@@ -100,6 +100,22 @@ The cluster side is `yaml/tester-portal.yaml`. Host names: `dev-acl.workbc.ca` (
 7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
    alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
 
+What exists in DEV (account 396067939651):
+
+| Piece | Name |
+| --- | --- |
+| IAM | inline policy `tester_portal_wafv2_ipsets` on `ses_mailer_role` |
+| Target group | `acl-target-group` (HTTP 30088, health check `/health`) |
+| ALB rule | listener 443 of `default`, priority 52, host `workbc-acl.*` |
+| Origin host | `workbc-acl.a55eb5-dev.stratus.cloud.gov.bc.ca` |
+| Origin request policy | `tester-portal-origin-request-policy` |
+| CloudFront distribution | `E25XPM3SRD0VFS` (`d3sjufgwwnesk7.cloudfront.net`), no web ACL, Canada only |
+| DNS | `dev-acl.workbc.ca` CNAME `d3sjufgwwnesk7.cloudfront.net` |
+| Cluster | `tester-portal-config`, `tester-portal-secret`, `jb-tester-portal`, `jb-tester-portal-service`, `jb-tester-portal-tgb` in namespace `app` |
+
+`ORIGIN_VERIFY_SECRET` in `tester-portal-secret` must equal the `X-Origin-Verify` origin header
+on the distribution; change both together.
+
 Then create the secret and apply the manifest (commands are at the top of the YAML file).
 After that, every merge to `ams` rolls the new image out with the rest of the dev deployment.
 
