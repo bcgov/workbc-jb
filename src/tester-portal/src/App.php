@@ -169,6 +169,12 @@ final class App
     private function signinCallback(array $query, array $cookies): Response
     {
         $str = static fn (string $key): string => is_string($query[$key] ?? null) ? $query[$key] : '';
+        // Keycloak's sign-out lands here as well (see Oidc::logoutUrl), with nothing in the query string.
+        if ($str('state') === '' && $str('code') === '' && $str('error') === '') {
+            return $this->view->message(200, 'Signed out', 'You have signed out.', true)
+                ->withCookie(self::OIDC_COOKIE, '', 0)
+                ->withCookie(self::SESSION_COOKIE, '', 0);
+        }
         $pending = $this->sealer->open('oidc', $cookies[self::OIDC_COOKIE] ?? '');
         if ($pending === null) {
             return $this->view->message(400, 'Please try again', 'The sign-in took too long or was started in another browser.', true)

@@ -60,36 +60,34 @@ All settings are described in `.env.example`.
 
 ## Deploying (dev)
 
-The cluster side is `yaml/tester-portal.yaml`. These pieces live outside the repo and must
-exist first:
+The cluster side is `yaml/tester-portal.yaml`. Host names: `dev-acl.workbc.ca` (DEV),
+`test-acl.workbc.ca` (TEST), `acl.workbc.ca` (PROD). These pieces live outside the repo:
 
-1. **ECR repository** `jb-tester-portal` in the tools account, same permissions as `jb-admin`.
-   CI pushes to it; the push step is `continue-on-error` until the repository exists.
-2. **IAM role** for the pod, attached with an EKS Pod Identity association
-   (cluster `workbc-cluster2`, namespace `app`, service account `tester-portal-sa`), trust
-   principal `pods.eks.amazonaws.com` with `sts:AssumeRole` + `sts:TagSession`, and only:
+1. **ECR repository** `acl` in the tools account. CI tags and pushes `acl:<sha>`.
+2. **IAM**: the pod runs as the existing service account `ses-mailer-sa`, whose Pod Identity
+   role is `ses_mailer_role`. The IP sets are **WAFv2** resources, so the role needs `wafv2:`
+   actions on `wafv2` ARNs (`waf:` actions on `arn:aws:waf::…` are WAF Classic and do not
+   apply to these sets):
 
    ```json
    {
-     "Version": "2012-10-17",
-     "Statement": [{
-       "Effect": "Allow",
-       "Action": ["wafv2:GetIPSet", "wafv2:UpdateIPSet"],
-       "Resource": [
-         "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv4/298d14e2-2654-4b7f-b060-bad554d1387f",
-         "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv6/e3cc9aaa-8cdf-46d8-95fd-2f8a55b3295a"
-       ]
-     }]
+     "Effect": "Allow",
+     "Action": ["wafv2:GetIPSet", "wafv2:UpdateIPSet"],
+     "Resource": [
+       "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv4/298d14e2-2654-4b7f-b060-bad554d1387f",
+       "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv6/e3cc9aaa-8cdf-46d8-95fd-2f8a55b3295a"
+     ]
    }
    ```
-3. **Keycloak client** in the `standard` realm (Common Hosted SSO request, IDIR only,
-   confidential, PKCE) with redirect URI `https://dev-tester-jobboard.workbc.ca/signin-oidc`
-   and post-logout URI `https://dev-tester-jobboard.workbc.ca/signed-out`. Put the client id in
-   the ConfigMap and the secret in `tester-portal-secret`.
+
+   The portal never deletes an IP set, so `DeleteIPSet` is not needed.
+3. **Keycloak client** `work-bc-self-service-portal-6836` in the `standard` realm: a public
+   client (no secret; the code exchange is protected by PKCE), IDIR via Azure. The only
+   registered redirect URI is `<host>/signin-oidc`, so sign-out returns there as well.
 4. **Load balancer**: a target group (instance targets, HTTP, node port 30088, health check
    `/health`) and a host rule on the dev ALB, the same way `jb-adm-target-group` is set up. Its
    ARN goes into the `TargetGroupBinding`.
-5. **CloudFront distribution** for `dev-tester-jobboard.workbc.ca` (the `*.workbc.ca`
+5. **CloudFront distribution** for `dev-acl.workbc.ca` (the `*.workbc.ca`
    certificate already covers it), origin = the new ALB host name, with:
    - **not `WebACL-CF`**. That ACL only admits addresses already in the tester sets, so the
      people who need the portal could not open it. Use no ACL, or one that only geo-restricts.
@@ -98,9 +96,9 @@ exist first:
    - origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The ALB can be reached
      without CloudFront, and there the address header could be forged; with the secret set the
      portal answers 403 to anything that did not come through this distribution.
-6. **DNS**: `dev-tester-jobboard.workbc.ca` CNAME to the distribution.
+6. **DNS**: `dev-acl.workbc.ca` CNAME to the distribution.
 7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
-   alias e.g. `dev-tester-jobboard-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
+   alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
 
 Then create the secret and apply the manifest (commands are at the top of the YAML file).
 After that, every merge to `ams` rolls the new image out with the rest of the dev deployment.

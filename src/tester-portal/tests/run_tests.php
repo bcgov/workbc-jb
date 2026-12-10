@@ -116,18 +116,17 @@ $check('empty rejected', null, $sealer->open('session', ''));
 // ---- IpRegistrar
 $env = [
     'APP_ENV' => 'Development',
-    'PUBLIC_URL' => 'https://dev-tester-jobboard.workbc.ca',
+    'PUBLIC_URL' => 'https://dev-acl.workbc.ca',
     'APP_SECRET' => str_repeat('s', 40),
     'KEYCLOAK_CLIENT_ID' => 'tester-portal',
-    'KEYCLOAK_CLIENT_SECRET' => 'shh',
     'WAF_IPV4_SET_ID' => 'id4',
     'WAF_IPV6_SET_ID' => 'id6',
-    'IPV4_PROBE_URL' => 'https://dev-tester-jobboard-v4.workbc.ca',
-    'IPV6_PROBE_URL' => 'https://dev-tester-jobboard-v6.workbc.ca',
+    'IPV4_PROBE_URL' => 'https://dev-acl-v4.workbc.ca',
+    'IPV6_PROBE_URL' => 'https://dev-acl-v6.workbc.ca',
 ];
 $config = new Config($env);
 $check('config complete', [], $config->missing());
-$check('config missing', ['APP_SECRET (32 characters or more)', 'KEYCLOAK_CLIENT_ID', 'KEYCLOAK_CLIENT_SECRET', 'WAF_IPV4_SET_ID', 'WAF_IPV6_SET_ID'], (new Config([]))->missing());
+$check('config missing', ['APP_SECRET (32 characters or more)', 'KEYCLOAK_CLIENT_ID', 'WAF_IPV4_SET_ID', 'WAF_IPV6_SET_ID'], (new Config([]))->missing());
 
 $store = new FakeStore();
 $registrar = new IpRegistrar($config, $store);
@@ -186,7 +185,7 @@ $check('anonymous register writes nothing', false, in_array('203.0.113.60/32', $
 $login = $get('/login', $cf('203.0.113.60'));
 $check('login redirects to Keycloak', true, str_starts_with($login->headers['Location'] ?? '', 'https://dev.loginproxy.gov.bc.ca/auth/realms/standard/protocol/openid-connect/auth?'));
 parse_str((string) parse_url($login->headers['Location'], PHP_URL_QUERY), $authQuery);
-$check('redirect uri uses PUBLIC_URL', 'https://dev-tester-jobboard.workbc.ca/signin-oidc', $authQuery['redirect_uri']);
+$check('redirect uri uses PUBLIC_URL', 'https://dev-acl.workbc.ca/signin-oidc', $authQuery['redirect_uri']);
 $check('idir hint', 'idir', $authQuery['kc_idp_hint']);
 $oidcCookie = ['tp_oidc' => (string) $cookie($login, 'tp_oidc')];
 $claims = [
@@ -201,6 +200,13 @@ $claims = [
 ];
 
 $check('callback with wrong state', 401, $get('/signin-oidc', $cf('203.0.113.60'), $oidcCookie, ['state' => 'forged', 'code' => 'c'])->status);
+$check('public client sends no client_secret', false, (function () use ($keycloak, $get, $cf, $oidcCookie, $authQuery): bool {
+    $keycloak->append(new HttpResponse(400, [], '{}'));
+    $get('/signin-oidc', $cf('203.0.113.60'), $oidcCookie, ['state' => $authQuery['state'], 'code' => 'c']);
+    parse_str((string) $keycloak->getLastRequest()->getBody(), $sent);
+
+    return array_key_exists('client_secret', $sent) || ($sent['code_verifier'] ?? '') === '';
+})());
 $check('callback without the pending cookie', 400, $get('/signin-oidc', $cf('203.0.113.60'), [], ['state' => $authQuery['state'], 'code' => 'c'])->status);
 
 $keycloak->append(new HttpResponse(200, [], json_encode(['id_token' => $idToken(['nonce' => 'replayed'] + $claims)])));
@@ -230,7 +236,7 @@ $check('home ok', 200, $home->status);
 $check('home shows detected address', true, str_contains($home->body, '<code>203.0.113.60</code>') && str_contains($home->body, 'not on the list yet'));
 $check('home escapes the display name', true, str_contains($home->body, 'Kumar, Bidyashish &lt;b&gt;') && !str_contains($home->body, 'Bidyashish <b>'));
 $check('home ignores a forged X-Forwarded-For', false, str_contains($get('/', ['x-forwarded-for' => '6.6.6.6, 203.0.113.60, 130.176.1.1'] + $cf('203.0.113.61'), $sessionCookie)->body, '6.6.6.6'));
-$check('home CSP allows only the probe hosts', true, str_contains($home->headers['Content-Security-Policy'], 'connect-src https://dev-tester-jobboard-v4.workbc.ca https://dev-tester-jobboard-v6.workbc.ca;'));
+$check('home CSP allows only the probe hosts', true, str_contains($home->headers['Content-Security-Policy'], 'connect-src https://dev-acl-v4.workbc.ca https://dev-acl-v6.workbc.ca;'));
 $check('home for a listed address', true, str_contains($get('/', $cf('198.51.100.7'), $sessionCookie)->body, 'already on the list'));
 $store->down = true;
 $check('home survives AWS being down', true, str_contains($get('/', $cf('203.0.113.60'), $sessionCookie)->body, 'could not check the list'));
@@ -269,7 +275,7 @@ $check('probe with a session cookie instead of a ticket', 401, $get('/probe', $c
 $probe = $get('/probe', $cf('2001:4860:4860::8888'), [], ['ticket' => $ticket]);
 $probeData = json_decode($probe->body, true);
 $check('probe ok', [200, '2001:4860:4860::8888', false], [$probe->status, $probeData['ip'] ?? null, $probeData['registered'] ?? null]);
-$check('probe CORS limited to the portal', 'https://dev-tester-jobboard.workbc.ca', $probe->headers['Access-Control-Allow-Origin'] ?? null);
+$check('probe CORS limited to the portal', 'https://dev-acl.workbc.ca', $probe->headers['Access-Control-Allow-Origin'] ?? null);
 $both = $post('/register', $cf('203.0.113.63'), $sessionCookie, ['csrf' => $session['csrf'], 'probe' => [$probeData['token']]]);
 $check('register with probe adds both families', true, in_array('203.0.113.63/32', $store->sets['tester_ipv4'], true) && in_array('2001:4860:4860::/64', $store->sets['tester_ipv6'], true));
 $check('both listed on the result page', true, str_contains($both->body, '203.0.113.63') && str_contains($both->body, '2001:4860:4860::8888'));
@@ -278,8 +284,10 @@ $post('/register', $cf('203.0.113.63'), $sessionCookie, ['csrf' => $session['csr
 $check("another user's probe result is ignored", false, in_array('203.0.113.99/32', $store->sets['tester_ipv4'], true));
 
 // Sign out, expiry
+$back = $get('/signin-oidc', $cf('203.0.113.60'), $sessionCookie);
+$check('return from Keycloak sign-out shows signed out', true, $back->status === 200 && str_contains($back->body, 'You have signed out') && $cookie($back, 'tp_session') === '');
 $logout = $get('/logout', $cf('203.0.113.60'), $sessionCookie);
-$check('logout clears the session and goes to Keycloak', true, $cookie($logout, 'tp_session') === '' && str_contains($logout->headers['Location'] ?? '', '/protocol/openid-connect/logout?'));
+$check('logout clears the session and goes to Keycloak', true, $cookie($logout, 'tp_session') === '' && str_contains($logout->headers['Location'] ?? '', '/protocol/openid-connect/logout?post_logout_redirect_uri=' . rawurlencode('https://dev-acl.workbc.ca/signin-oidc')));
 $check('expired session redirects to login', '/login', $get('/', $cf('203.0.113.60'), ['tp_session' => $sealer->seal('session', $session, -1)])->headers['Location'] ?? null);
 
 // Allow list of users
@@ -299,7 +307,7 @@ $bypass = new App(new Config($bypassEnv), $sealer, new Oidc($config, new Client(
 $check('bypass on localhost', 200, $bypass->handle('GET', '/', ['host' => 'localhost:8082'], [], [], [], '127.0.0.1')->status);
 $check('bypass never through a proxy', 302, $bypass->handle('GET', '/', ['host' => 'localhost:8082', 'x-forwarded-for' => '1.2.3.4'], [], [], [], '127.0.0.1')->status);
 $check('bypass never through CloudFront', 302, $bypass->handle('GET', '/', ['host' => 'localhost', 'cloudfront-viewer-address' => '1.2.3.4:5'], [], [], [], '127.0.0.1')->status);
-$check('bypass never on a real host name', 302, $bypass->handle('GET', '/', ['host' => 'dev-tester-jobboard.workbc.ca'], [], [], [], '127.0.0.1')->status);
+$check('bypass never on a real host name', 302, $bypass->handle('GET', '/', ['host' => 'dev-acl.workbc.ca'], [], [], [], '127.0.0.1')->status);
 $production = new App(new Config(['APP_ENV' => 'Production'] + $bypassEnv), $sealer, new Oidc($config, new Client()), $registrar);
 $check('bypass never outside Development', 302, $production->handle('GET', '/', ['host' => 'localhost:8082'], [], [], [], '127.0.0.1')->status);
 

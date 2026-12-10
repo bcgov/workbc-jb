@@ -102,10 +102,8 @@ final class Config
         if (strlen($this->appSecret) < 32) {
             $missing[] = 'APP_SECRET (32 characters or more)';
         }
-        foreach (['KEYCLOAK_CLIENT_ID' => $this->keycloakClientId, 'KEYCLOAK_CLIENT_SECRET' => $this->keycloakClientSecret] as $name => $value) {
-            if ($value === '' && !$this->devModeBypassEnabled) {
-                $missing[] = $name;
-            }
+        if ($this->keycloakClientId === '' && !$this->devModeBypassEnabled) {
+            $missing[] = 'KEYCLOAK_CLIENT_ID';
         }
         foreach (['WAF_IPV4_SET_ID' => $this->ipv4SetId, 'WAF_IPV6_SET_ID' => $this->ipv6SetId] as $name => $value) {
             if ($value === '' && !$this->wafDryRun) {

@@ -81,7 +81,7 @@ jobs:
           IMAGE10: ${{ env.IMAGE_ID }}/jb-importers-innovibe:${{ github.event.workflow_run.head_sha }}
           IMAGE11: ${{ env.IMAGE_ID }}/jb-cli-innovibe:${{ github.event.workflow_run.head_sha }}
           IMAGE12: ${{ env.IMAGE_ID }}/jb-importers-federal:${{ github.event.workflow_run.head_sha }}
-          IMAGE13: ${{ env.IMAGE_ID }}/jb-tester-portal:${{ github.event.workflow_run.head_sha }}
+          IMAGE13: ${{ env.IMAGE_ID }}/acl:${{ github.event.workflow_run.head_sha }}
         run: |
           kubectl delete job jb-migrate -n app --ignore-not-found
           sed "s|__IMAGE__|$IMAGE|g" yaml/migrate.yaml | kubectl apply -f -

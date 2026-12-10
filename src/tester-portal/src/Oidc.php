@@ -8,7 +8,8 @@ use GuzzleHttp\Client;
 
 /**
  * Keycloak (IDIR) OpenID Connect sign-in: authorization code flow with PKCE, the same realm and
- * flow the Job Board admin uses (src/admin/src/Auth/AuthService.php).
+ * flow the Job Board admin uses (src/admin/src/Auth/AuthService.php). Works with a public client
+ * (KEYCLOAK_CLIENT_SECRET empty) or a confidential one.
  */
 final class Oidc
 {
@@ -60,14 +61,14 @@ final class Oidc
         try {
             $response = $this->http->post($this->endpoint('token'), [
                 'http_errors' => false,
+                // A public client (no secret) proves itself with the PKCE verifier alone.
                 'form_params' => [
                     'grant_type' => 'authorization_code',
                     'code' => $code,
                     'redirect_uri' => $this->redirectUri(),
                     'code_verifier' => $pending['verifier'],
                     'client_id' => $this->config->keycloakClientId,
-                    'client_secret' => $this->config->keycloakClientSecret,
-                ],
+                ] + ($this->config->keycloakClientSecret === '' ? [] : ['client_secret' => $this->config->keycloakClientSecret]),
             ]);
         } catch (\Throwable $e) {
             error_log(json_encode(['event' => 'keycloak_token_request_failed', 'error' => $e->getMessage()]));
@@ -86,16 +87,20 @@ final class Oidc
         return $this->validatedClaims((string) $tokens['id_token'], $pending['nonce']);
     }
 
+    /**
+     * Keycloak only redirects back to a registered URI, and /signin-oidc is the one registered for the
+     * client, so sign-out returns there too; App shows the signed-out page when it arrives without a code.
+     */
     public function logoutUrl(): string
     {
         return $this->endpoint('logout') . '?' . http_build_query([
-            'post_logout_redirect_uri' => $this->config->publicUrl . '/signed-out',
+            'post_logout_redirect_uri' => $this->redirectUri(),
             'client_id' => $this->config->keycloakClientId,
         ]);
     }
 
     /**
-     * The ID token comes straight from Keycloak's token endpoint over TLS using the client secret, so per
+     * The ID token comes straight from Keycloak's token endpoint over TLS in exchange for the PKCE verifier, so per
      * OpenID Connect Core §3.1.3.7 the TLS server validation stands in for checking the token signature.
      * Issuer, audience, expiry and nonce are still verified.
      *

@@ -108,15 +108,15 @@ jobs:
         run: |
           docker push ${{ secrets.AWS_ECR_URI }}/jb-admin:${{ github.sha }}
           
-      # continue-on-error: the jb-tester-portal ECR repository is created separately; until it
-      # exists this push must not fail the build and block the dev deployment of everything else.
+      # ECR repository "acl". continue-on-error: a problem pushing this one image must not fail
+      # the build and block the dev deployment of everything else.
       - name: Tag the Tester IP Portal docker image
         run: |
-          docker tag src_tester-portal:latest ${{ secrets.AWS_ECR_URI }}/jb-tester-portal:${{ github.sha }}
+          docker tag src_tester-portal:latest ${{ secrets.AWS_ECR_URI }}/acl:${{ github.sha }}
       - name: Push Tester IP Portal docker image
         continue-on-error: true
         run: |
-          docker push ${{ secrets.AWS_ECR_URI }}/jb-tester-portal:${{ github.sha }}
+          docker push ${{ secrets.AWS_ECR_URI }}/acl:${{ github.sha }}
 
       - name: Tag the Federal Importer docker image
         run: |

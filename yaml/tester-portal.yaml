@@ -1,22 +1,16 @@
 # WorkBC tester IP portal (src/tester-portal) — dev cluster, namespace app.
 #
 # Before applying, see src/tester-portal/README.md "Deploying" for the pieces that live outside
-# the cluster (ECR repository, IAM role + Pod Identity association, target group, CloudFront, DNS)
-# and create the secret:
+# the cluster (IAM permissions, target group, CloudFront, DNS) and create the secret:
 #
 #   kubectl create secret generic tester-portal-secret -n app \
 #     --from-literal=APP_SECRET="$(openssl rand -base64 48)" \
-#     --from-literal=KEYCLOAK_CLIENT_SECRET='...' \
 #     --from-literal=ORIGIN_VERIFY_SECRET='...'
 #
+# The Keycloak client is public, so there is no client secret.
+#
 # Apply with the image filled in:
-#   sed "s|__IMAGE__|<ecr-uri>/jb-tester-portal:<sha>|; s|__TARGET_GROUP_ARN__|<arn>|" yaml/tester-portal.yaml | kubectl apply -f -
-apiVersion: v1
-kind: ServiceAccount
-metadata:
-  name: tester-portal-sa
-  namespace: app
----
+#   sed "s|__IMAGE__|<ecr-uri>/acl:<sha>|; s|__TARGET_GROUP_ARN__|<arn>|" yaml/tester-portal.yaml | kubectl apply -f -
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -24,10 +18,10 @@ metadata:
   namespace: app
 data:
   APP_ENV: "Development"
-  PUBLIC_URL: "https://dev-tester-jobboard.workbc.ca"
+  PUBLIC_URL: "https://dev-acl.workbc.ca"
   KEYCLOAK_DOMAIN: "https://dev.loginproxy.gov.bc.ca"
   KEYCLOAK_REALM: "standard"
-  KEYCLOAK_CLIENT_ID: ""
+  KEYCLOAK_CLIENT_ID: "work-bc-self-service-portal-6836"
   CLIENT_IP_SOURCE: "cloudfront-viewer-address"
   IPV4_PROBE_URL: ""
   IPV6_PROBE_URL: ""
@@ -54,8 +48,8 @@ spec:
       labels:
         app: jb-tester-portal
     spec:
-      # Its own service account: the Pod Identity role attached to it may only edit the two tester IP sets.
-      serviceAccountName: tester-portal-sa
+      # Existing service account; its Pod Identity role (ses_mailer_role) carries the WAF IP set permissions.
+      serviceAccountName: ses-mailer-sa
       containers:
         - name: tester-portal
           image: __IMAGE__
