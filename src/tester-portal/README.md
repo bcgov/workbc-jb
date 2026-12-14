@@ -1,8 +1,8 @@
 # WorkBC tester IP portal
 
 Self-serve page for testers whose home IP address has changed. The dev sites
-(`dev.workbc.ca`, `dev-api-jobboard.workbc.ca`, …) sit behind the CloudFront web ACL
-`WebACL-CF`, which blocks everything except the addresses in the WAF IP sets `tester_ipv4`
+(`dev.workbc.ca`, `dev-api-jobboard.workbc.ca`, …) sit behind a CloudFront web ACL
+that blocks everything except the addresses in the WAF IP sets `tester_ipv4`
 and `tester_ipv6`. This portal lets a tester add their own address:
 
 1. Open the portal link and sign in with IDIR (Keycloak, same flow as the Job Board admin).
@@ -58,50 +58,38 @@ php -S 127.0.0.1:8082 -t public public/index.php
 `WAF_IPV6_SET_ID` set) the usual `AWS_*` credentials are used against the real sets.
 All settings are described in `.env.example`.
 
-## Deploying (dev)
+## Deploying
 
 The cluster side is `yaml/tester-portal.yaml`. Host names: `dev-acl.workbc.ca` (DEV),
-`test-acl.workbc.ca` (TEST), `acl.workbc.ca` (PROD). These pieces live outside the repo:
+`test-acl.workbc.ca` (TEST), `acl.workbc.ca` (PROD). Account numbers, resource IDs and internal
+host names are deliberately not written here; get them from the AWS console or the
+infrastructure team. These pieces live outside the repo:
 
-1. **ECR repository** `acl` in the tools account. CI tags and pushes `acl:<sha>`.
-2. **IAM**: the pod runs as the existing service account `ses-mailer-sa`, whose Pod Identity
-   role is `ses_mailer_role`. The IP sets are **WAFv2** resources, so the role needs `wafv2:`
-   actions on `wafv2` ARNs (`waf:` actions on `arn:aws:waf::…` are WAF Classic and do not
-   apply to these sets):
-
-   ```json
-   {
-     "Effect": "Allow",
-     "Action": ["wafv2:GetIPSet", "wafv2:UpdateIPSet"],
-     "Resource": [
-       "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv4/298d14e2-2654-4b7f-b060-bad554d1387f",
-       "arn:aws:wafv2:us-east-1:396067939651:global/ipset/tester_ipv6/e3cc9aaa-8cdf-46d8-95fd-2f8a55b3295a"
-     ]
-   }
-   ```
-
-   The portal never deletes an IP set, so `DeleteIPSet` is not needed.
-3. **Keycloak client** `work-bc-self-service-portal-6836` in the `standard` realm: a public
-   client (no secret; the code exchange is protected by PKCE), IDIR via Azure. The only
-   registered redirect URI is `<host>/signin-oidc`, so sign-out returns there as well.
-4. **Load balancer and Service** (owned by the infrastructure team): target group
-   `webacl-target-group` (instance targets, HTTP, node port 30088, health check `/health`), a
-   host rule `webacl.*` on the dev ALB, and in the cluster the Service `webacl-app-service`
-   (port 80 to container port 8080) with its `TargetGroupBinding`. The Service selects pods
-   labelled `app: webacl`; the manifest in this repo only holds the ConfigMap and the Deployment.
-5. **CloudFront distribution** for `dev-acl.workbc.ca` (the `*.workbc.ca`
-   certificate already covers it), origin `webacl.a55eb5-dev.stratus.cloud.gov.bc.ca`, with:
-   - **not `WebACL-CF`**. That ACL only admits addresses already in the tester sets, so the
-     people who need the portal could not open it.
+1. **Container registry**: a repository named `acl`. CI tags and pushes `acl:<sha>`.
+2. **IAM**: the role behind the pod's service account needs two actions on the two tester IP
+   sets, and nothing else for this portal. The sets are **WAFv2** resources, so the actions are
+   `wafv2:GetIPSet` and `wafv2:UpdateIPSet` on the `wafv2` ARNs of the sets (`waf:` actions are
+   WAF Classic and do not apply). The portal never deletes an IP set.
+3. **Keycloak client** in the `standard` realm: a public client (no secret; the code exchange is
+   protected by PKCE), IDIR via Azure. The only registered redirect URI is `<host>/signin-oidc`,
+   so sign-out returns there as well.
+4. **Load balancer and Service** (owned by the infrastructure team): a target group with health
+   check `/health`, a host rule on the load balancer, and in the cluster a Service (port 80 to
+   container port 8080) with its `TargetGroupBinding`. The Service selects pods labelled
+   `app: webacl`; the manifest in this repo only holds the ConfigMap and the Deployment.
+5. **CloudFront distribution** for the portal host, with:
+   - **not the tester-only web ACL** used by the dev sites. That ACL only admits addresses
+     already in the tester sets, so the people who need the portal could not open it.
    - the **`CloudFront-Viewer-Address`** header, all cookies and all query strings reaching the
-     origin;
-   - cache policy **`CachingDisabled`**. Pages are per user, and a policy with a minimum TTL
-     above zero caches them for that long even though the portal answers `no-store`;
-   - optionally an origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The ALB
+     origin. Keycloak returns the sign-in code in the query string; if it is dropped, sign-in
+     ends on the "Signed out" page;
+   - caching disabled. Pages are per user, and a policy with a minimum TTL above zero caches
+     them for that long even though the portal answers `no-store`;
+   - an origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The load balancer
      can be reached without CloudFront, and there the address header can be forged; with the
      secret set on both sides the portal answers 403 to anything that did not come through the
      distribution. Leave `ORIGIN_VERIFY_SECRET` empty while the distribution does not send it.
-6. **DNS**: `dev-acl.workbc.ca` CNAME to the distribution.
+6. **DNS**: the portal host name pointing at the distribution.
 7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
    alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
 
@@ -113,6 +101,6 @@ button, and confirm with
 
 ```sh
 aws wafv2 get-ip-set --scope CLOUDFRONT --region us-east-1 --name tester_ipv4 \
-  --id 298d14e2-2654-4b7f-b060-bad554d1387f --query 'IPSet.Addresses'
+  --id <ipv4-set-id> --query 'IPSet.Addresses'
 kubectl logs deploy/jb-tester-portal -n app | grep tester_ip_register
 ```

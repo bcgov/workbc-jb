@@ -1,9 +1,9 @@
 # WorkBC tester IP portal (src/tester-portal) — dev cluster, namespace app.
 #
 # The infrastructure team owns everything in front of the pod: DNS, the CloudFront distribution,
-# the load balancer rule and target group, and in the cluster the Service `webacl-app-service`
-# (port 80 -> 8080, node port 30088) with its TargetGroupBinding `webacl-tgb`. That Service
-# selects pods labelled `app: webacl`, which is why the pods below carry that label.
+# the load balancer rule and target group, and in the cluster the Service (port 80 -> 8080) with
+# its TargetGroupBinding. That Service selects pods labelled `app: webacl`, which is why the pods
+# below carry that label.
 #
 # Create the secret once:
 #
@@ -14,8 +14,11 @@
 # ORIGIN_VERIFY_SECRET stays empty until the distribution sends an X-Origin-Verify origin header.
 # The Keycloak client is public, so there is no client secret.
 #
-# Apply with the image filled in:
-#   sed "s|__IMAGE__|<ecr-uri>/acl:<sha>|" yaml/tester-portal.yaml | kubectl apply -f -
+# Apply with the image, the Keycloak client ID and the two WAF IP set IDs filled in (they are
+# not kept in the repo):
+#   sed "s|__IMAGE__|<ecr-uri>/acl:<sha>|; s|__KEYCLOAK_CLIENT_ID__|<client-id>|; \
+#        s|__WAF_IPV4_SET_ID__|<id>|; s|__WAF_IPV6_SET_ID__|<id>|" \
+#     yaml/tester-portal.yaml | kubectl apply -f -
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -26,16 +29,16 @@ data:
   PUBLIC_URL: "https://dev-acl.workbc.ca"
   KEYCLOAK_DOMAIN: "https://dev.loginproxy.gov.bc.ca"
   KEYCLOAK_REALM: "standard"
-  KEYCLOAK_CLIENT_ID: "work-bc-self-service-portal-6836"
+  KEYCLOAK_CLIENT_ID: "__KEYCLOAK_CLIENT_ID__"
   CLIENT_IP_SOURCE: "cloudfront-viewer-address"
   IPV4_PROBE_URL: ""
   IPV6_PROBE_URL: ""
   WAF_SCOPE: "CLOUDFRONT"
   WAF_REGION: "us-east-1"
   WAF_IPV4_SET_NAME: "tester_ipv4"
-  WAF_IPV4_SET_ID: "298d14e2-2654-4b7f-b060-bad554d1387f"
+  WAF_IPV4_SET_ID: "__WAF_IPV4_SET_ID__"
   WAF_IPV6_SET_NAME: "tester_ipv6"
-  WAF_IPV6_SET_ID: "e3cc9aaa-8cdf-46d8-95fd-2f8a55b3295a"
+  WAF_IPV6_SET_ID: "__WAF_IPV6_SET_ID__"
   IPV6_PREFIX_LENGTH: "64"
 ---
 apiVersion: apps/v1
@@ -53,7 +56,7 @@ spec:
       labels:
         app: webacl
     spec:
-      # Existing service account; its Pod Identity role (ses_mailer_role) carries the WAF IP set permissions.
+      # Existing service account; its Pod Identity role carries the WAF IP set permissions.
       serviceAccountName: ses-mailer-sa
       containers:
         - name: tester-portal
