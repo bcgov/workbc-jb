@@ -84,18 +84,23 @@ The cluster side is `yaml/tester-portal.yaml`. Host names: `dev-acl.workbc.ca` (
 3. **Keycloak client** `work-bc-self-service-portal-6836` in the `standard` realm: a public
    client (no secret; the code exchange is protected by PKCE), IDIR via Azure. The only
    registered redirect URI is `<host>/signin-oidc`, so sign-out returns there as well.
-4. **Load balancer**: a target group (instance targets, HTTP, node port 30088, health check
-   `/health`) and a host rule on the dev ALB, the same way `jb-adm-target-group` is set up. Its
-   ARN goes into the `TargetGroupBinding`.
+4. **Load balancer and Service** (owned by the infrastructure team): target group
+   `webacl-target-group` (instance targets, HTTP, node port 30088, health check `/health`), a
+   host rule `webacl.*` on the dev ALB, and in the cluster the Service `webacl-app-service`
+   (port 80 to container port 8080) with its `TargetGroupBinding`. The Service selects pods
+   labelled `app: webacl`; the manifest in this repo only holds the ConfigMap and the Deployment.
 5. **CloudFront distribution** for `dev-acl.workbc.ca` (the `*.workbc.ca`
-   certificate already covers it), origin = the new ALB host name, with:
+   certificate already covers it), origin `webacl.a55eb5-dev.stratus.cloud.gov.bc.ca`, with:
    - **not `WebACL-CF`**. That ACL only admits addresses already in the tester sets, so the
-     people who need the portal could not open it. Use no ACL, or one that only geo-restricts.
-   - an origin request policy that forwards the **`CloudFront-Viewer-Address`** header, all
-     cookies and all query strings; cache policy `CachingDisabled`;
-   - origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The ALB can be reached
-     without CloudFront, and there the address header could be forged; with the secret set the
-     portal answers 403 to anything that did not come through this distribution.
+     people who need the portal could not open it.
+   - the **`CloudFront-Viewer-Address`** header, all cookies and all query strings reaching the
+     origin;
+   - cache policy **`CachingDisabled`**. Pages are per user, and a policy with a minimum TTL
+     above zero caches them for that long even though the portal answers `no-store`;
+   - optionally an origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The ALB
+     can be reached without CloudFront, and there the address header can be forged; with the
+     secret set on both sides the portal answers 403 to anything that did not come through the
+     distribution. Leave `ORIGIN_VERIFY_SECRET` empty while the distribution does not send it.
 6. **DNS**: `dev-acl.workbc.ca` CNAME to the distribution.
 7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
    alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
