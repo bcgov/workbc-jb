@@ -33,12 +33,17 @@ use WorkBC\FederalJobImporter\Config\AppConfig;
  *     requires this cookie value).
  *   - Retry once with a configurable backoff if the first request fails
  *     (the C# importer waits 5s and retries — same default here).
+ *   - The job index request gets up to six attempts with growing waits,
+ *     because a failed index skips the whole run.
  *   - GZip / Deflate decompression.
  *   - Concurrent EN/FR fetches via Guzzle's Pool — equivalent to
  *     `Task.WhenAll(GetWebResponse(en), GetWebResponse(fr))` in C#.
  */
 final class FederalApiClient
 {
+    /** Waits before the 2nd, 3rd, ... attempt at the job index request. */
+    private const INDEX_RETRY_WAITS_SECONDS = [5, 15, 30, 60, 120];
+
     private Client $http;
     private AppConfig $cfg;
     private Logger $log;
@@ -100,7 +105,7 @@ final class FederalApiClient
         $fullUrl = $this->cfg->federalXmlRoot . '/' . $url;
         $this->log->info("GET {$fullUrl}");
 
-        $body = $this->getWithRetry($url);
+        $body = $this->getIndexBody($url);
         if ($body === null) {
             $this->log->error('Failed to load federal job index');
             return [];
@@ -176,6 +181,32 @@ final class FederalApiClient
         }
         $value = trim((string) ($xpath->evaluate('string(/SolrResponse/Documents/Document/display_until)') ?: ''));
         return $value === '' ? null : $value;
+    }
+
+    /**
+     * Fetches the job index, retrying with growing waits.
+     *
+     * Without the index the whole run imports nothing, and Job Bank drops
+     * the occasional request (empty reply / connect timeout), so this one
+     * request gets far more patience than the per-job fetches.
+     */
+    private function getIndexBody(string $relativeUrl): ?string
+    {
+        $attempts = count(self::INDEX_RETRY_WAITS_SECONDS) + 1;
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                $response = $this->http->get($relativeUrl);
+                return (string) $response->getBody();
+            } catch (GuzzleException $e) {
+                if ($attempt >= $attempts) {
+                    $this->log->error("HTTP failure for {$relativeUrl} after {$attempts} attempts: " . $e->getMessage());
+                    return null;
+                }
+                $wait = self::INDEX_RETRY_WAITS_SECONDS[$attempt - 1];
+                $this->log->warning("Job index request failed (attempt {$attempt} of {$attempts}), retrying in {$wait}s: " . $e->getMessage());
+                sleep($wait);
+            }
+        }
     }
 
     private function getWithRetry(string $relativeUrl, bool $logBody = true): ?string
