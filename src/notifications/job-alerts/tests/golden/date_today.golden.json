@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "now/d", "lt": "now+1d/d", "time_zone": "America/Vancouver" } } } ] } },{ "bool": { "should" : [ { "simple_query_string": { "query": "nurse", "fields": ["EmployerName^4","JobId^10","Title^5","AllSkills^1","JobDescription^1","City^2"], "default_operator": "AND", "quote_field_suffix": ".exact" } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "now/d", "lt": "now+1d/d", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ { "simple_query_string": { "query": "nurse", "fields": ["EmployerName^4","JobId^10","Title^5","AllSkills^1","JobDescription^1","City^2"], "default_operator": "AND", "quote_field_suffix": ".exact" } } ] } }
       ],
       "must_not": [
         
@@ -31,7 +31,7 @@
         "range": {
           "ExpireDate": {
             "gte": "now/d",
-            "time_zone": "America/Vancouver"
+            "time_zone": "-07:00"
           }
         }
       }

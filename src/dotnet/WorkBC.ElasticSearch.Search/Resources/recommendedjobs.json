@@ -51,7 +51,7 @@
                   "range": {
                     "ExpireDate": {
                       "gte": "now/d",
-                      "time_zone": "America/Vancouver"
+                      "time_zone": "-07:00"
                     }
                   }
                 }

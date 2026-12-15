@@ -160,6 +160,10 @@ namespace WorkBC.ElasticSearch.Search.Queries
 
             string jsonDateFilter;
 
+            // Day boundaries use a fixed -07:00 offset, not "America/Vancouver":
+            // B.C. is on permanent UTC-7 and the search cluster's bundled zone
+            // database still resolves the named zone to UTC-8 in winter, which
+            // started "today" an hour late and hid jobs posted at midnight Pacific.
             switch (DateSearchType)
             {
                 case DateType.DATE_RANGE:
@@ -167,11 +171,11 @@ namespace WorkBC.ElasticSearch.Search.Queries
                     filterGroups.Add(jsonDateFilter);
                     break;
                 case DateType.PAST_THREE_DAYS:
-                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"now-3d/d\", \"lte\": \"now\", \"time_zone\": \"America/Vancouver\" } } }";
+                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"now-3d/d\", \"lte\": \"now\", \"time_zone\": \"-07:00\" } } }";
                     filterGroups.Add(jsonDateFilter);
                     break;
                 case DateType.TODAY:
-                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"now/d\", \"lt\": \"now+1d/d\", \"time_zone\": \"America/Vancouver\" } } }";
+                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"now/d\", \"lt\": \"now+1d/d\", \"time_zone\": \"-07:00\" } } }";
                     filterGroups.Add(jsonDateFilter);
                     break;
             }

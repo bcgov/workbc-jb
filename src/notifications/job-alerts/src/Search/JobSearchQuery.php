@@ -65,16 +65,19 @@ final class JobSearchQuery
         $f = $this->filters;
 
         // ── Date search ─────────────────────────────────────────────
+        // Fixed -07:00 (B.C. permanent UTC-7) rather than "America/Vancouver":
+        // the search cluster's zone database still resolves the name to UTC-8
+        // in winter. Must stay identical to the C# JobSearchQuery.
         switch ($this->dateSearchType) {
             case self::DATE_RANGE:
                 $filterGroups[] = '{ "range": { "DatePosted": { "gte": "' . $this->startDate
                     . '", "lte": "' . $this->endDate . '" } } }';
                 break;
             case self::DATE_PAST_THREE_DAYS:
-                $filterGroups[] = '{ "range": { "DatePosted": { "gte": "now-3d/d", "lte": "now", "time_zone": "America/Vancouver" } } }';
+                $filterGroups[] = '{ "range": { "DatePosted": { "gte": "now-3d/d", "lte": "now", "time_zone": "-07:00" } } }';
                 break;
             case self::DATE_TODAY:
-                $filterGroups[] = '{ "range": { "DatePosted": { "gte": "now/d", "lt": "now+1d/d", "time_zone": "America/Vancouver" } } }';
+                $filterGroups[] = '{ "range": { "DatePosted": { "gte": "now/d", "lt": "now+1d/d", "time_zone": "-07:00" } } }';
                 break;
         }
 
