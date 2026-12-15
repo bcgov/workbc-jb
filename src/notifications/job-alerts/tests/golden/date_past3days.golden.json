@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "now-3d/d", "lte": "now", "time_zone": "America/Vancouver" } } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "now-3d/d", "lte": "now", "time_zone": "-07:00" } } } ] } }
       ],
       "must_not": [
         
@@ -31,7 +31,7 @@
         "range": {
           "ExpireDate": {
             "gte": "now/d",
-            "time_zone": "America/Vancouver"
+            "time_zone": "-07:00"
           }
         }
       }
