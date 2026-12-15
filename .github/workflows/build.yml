@@ -179,31 +179,4 @@ jobs:
           docker tag src_importers-innovibe:latest ${{ secrets.AWS_ECR_URI }}/jb-importers-innovibe:${{ github.sha }}
       - name: Push Innovibe Importer docker image
         run: |
-          docker push ${{ secrets.AWS_ECR_URI }}/jb-importers-innovibe:${{ github.sha }}
-
-  # Deploys the tester IP portal (dev-acl.workbc.ca) to DEV.
-  # This lives here and not in deploy-dev.yml because Deploy Dev is a workflow_run workflow:
-  # GitHub runs the copy of that file on the default branch (master), so a step added to it
-  # on ams does not run until it is merged to master.
-  deploy-tester-portal:
-    name: Deploy tester IP portal to DEV
-    needs: build
-    runs-on: ubuntu-22.04
-
-    steps:
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v1
-        with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN_TO_USE_DEV }}
-          aws-region: ${{ secrets.AWS_REGION }}
-
-      - name: Update Kubeconfig
-        run: |
-          aws eks update-kubeconfig --name workbc-cluster2 --region ${{ secrets.AWS_REGION }}
-
-      - name: Deploy
-        env:
-          IMAGE: ${{ secrets.AWS_ECR_URI }}/acl:${{ github.sha }}
-        run: |
-          kubectl set image deployment/jb-tester-portal tester-portal=$IMAGE --namespace=app
-          kubectl rollout status deployment/jb-tester-portal --namespace=app --timeout=180s
+          docker push ${{ secrets.AWS_ECR_URI }}/jb-importers-innovibe:${{ github.sha }}        
