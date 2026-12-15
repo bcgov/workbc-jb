@@ -31,7 +31,7 @@ final class View
 
         $body = <<<HTML
             <p>Signed in as <strong>{$this->e($session['name'])}</strong> ({$this->e($session['username'])}). <a href="/logout">Sign out</a></p>
-            <p>The WorkBC test sites only open for approved IP addresses. If yours has changed, add it here: no need to type anything.</p>
+            <p>The WorkBC Test site is only accessible from approved IP addresses. Click the button below to add your current IP address.</p>
             <h2>Your public IP address</h2>
             {$problem}
             <ul id="addresses">{$rows}</ul>
