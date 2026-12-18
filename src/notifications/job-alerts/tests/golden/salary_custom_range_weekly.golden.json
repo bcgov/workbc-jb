@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999" } } } ] } },{ "bool": { "should" : [ { "range": { "Salary": { "gte": 41626, "lte": 62439 } } } ] } },{ "bool": { "should" : [ { "term": { "SalaryConditions.Description.keyword": "Dental benefits" } },{ "term": { "SalaryConditions.Description.keyword": "Bonus" } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ { "range": { "Salary": { "gte": 41626, "lte": 62439 } } } ] } },{ "bool": { "should" : [ { "term": { "SalaryConditions.Description.keyword": "Dental benefits" } },{ "term": { "SalaryConditions.Description.keyword": "Bonus" } } ] } }
       ],
       "must_not": [
         

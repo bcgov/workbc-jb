@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999" } } } ] } },{ "bool": { "should" : [ {"nested": {"path": "ExternalSource","query": {"bool": {"should": [{"match_phrase": {"ExternalSource.Source.Url":  "https://emploisfp-psjobs.cfp-psc.gc.ca"}}]}}}} ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ {"nested": {"path": "ExternalSource","query": {"bool": {"should": [{"match_phrase": {"ExternalSource.Source.Url":  "https://emploisfp-psjobs.cfp-psc.gc.ca"}}]}}}} ] } }
       ],
       "must_not": [
         
