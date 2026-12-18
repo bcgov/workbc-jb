@@ -167,7 +167,7 @@ namespace WorkBC.ElasticSearch.Search.Queries
             switch (DateSearchType)
             {
                 case DateType.DATE_RANGE:
-                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"" + StartDate + "\", \"lte\": \"" + EndDate + "\" } } }";
+                    jsonDateFilter = "{ \"range\": { \"DatePosted\": { \"gte\": \"" + StartDate + "\", \"lte\": \"" + EndDate + "\", \"time_zone\": \"-07:00\" } } }";
                     filterGroups.Add(jsonDateFilter);
                     break;
                 case DateType.PAST_THREE_DAYS:

@@ -48,7 +48,7 @@ namespace WorkBC.Web.Controllers
         /// </summary>
         protected async Task SetNewJobs(Source[] jobs)
         {
-            // set the IsNew bit on new jobs (compared in UTC, as before)
+            // set the IsNew bit on new jobs (on the dates as stored, before converting them)
             DateTime newJobDate = await GetNewJobDate();
 
             foreach (Source job in jobs)

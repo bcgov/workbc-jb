@@ -71,7 +71,7 @@ final class JobSearchQuery
         switch ($this->dateSearchType) {
             case self::DATE_RANGE:
                 $filterGroups[] = '{ "range": { "DatePosted": { "gte": "' . $this->startDate
-                    . '", "lte": "' . $this->endDate . '" } } }';
+                    . '", "lte": "' . $this->endDate . '", "time_zone": "-07:00" } } }';
                 break;
             case self::DATE_PAST_THREE_DAYS:
                 $filterGroups[] = '{ "range": { "DatePosted": { "gte": "now-3d/d", "lte": "now", "time_zone": "-07:00" } } }';

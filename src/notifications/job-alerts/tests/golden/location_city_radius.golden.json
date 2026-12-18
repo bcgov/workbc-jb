@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999" } } } ] } },{ "bool": { "should" : [ {"term":{"WorkplaceType.Id":{"value":15141,"boost":0}}},{ "geo_distance" : { "distance" : "25km", "LocationGeo" : { "lat" : 49.104431,"lon" : -122.801094 } } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ {"term":{"WorkplaceType.Id":{"value":15141,"boost":0}}},{ "geo_distance" : { "distance" : "25km", "LocationGeo" : { "lat" : 49.104431,"lon" : -122.801094 } } } ] } }
       ],
       "must_not": [
         

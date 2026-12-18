@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999" } } } ] } },{ "bool": { "should" : [ { "range": { "Salary": { "gte": 0.00, "lte": 41599.99 } } },{ "range": { "Salary": { "gte": 62400.00, "lte": 83199.99 } } },{ "range": { "Salary": { "gte": 104000.00, "lte": 103999999.99 } } },{ "range": { "SalarySort.Descending": { "lte": -99999999 } } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ { "range": { "Salary": { "gte": 0.00, "lte": 41599.99 } } },{ "range": { "Salary": { "gte": 62400.00, "lte": 83199.99 } } },{ "range": { "Salary": { "gte": 104000.00, "lte": 103999999.99 } } },{ "range": { "SalarySort.Descending": { "lte": -99999999 } } } ] } }
       ],
       "must_not": [
         

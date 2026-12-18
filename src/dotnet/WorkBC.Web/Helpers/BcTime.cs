@@ -28,6 +28,13 @@ namespace WorkBC.Web.Helpers
                 ? value.ToUniversalTime()
                 : DateTime.SpecifyKind(value, DateTimeKind.Utc);
 
+            // bad data within 7 hours of DateTime.MinValue can't be shifted: show it as-is
+            // instead of throwing and failing the whole search page
+            if (utc < DateTime.MinValue - Offset)
+            {
+                return value;
+            }
+
             return DateTime.SpecifyKind(utc + Offset, DateTimeKind.Unspecified);
         }
 
