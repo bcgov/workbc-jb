@@ -10,6 +10,7 @@ using WorkBC.ElasticSearch.Models.Results;
 using WorkBC.ElasticSearch.Search.Queries;
 using WorkBC.Web.Controllers;
 using WorkBC.Web.Models.Search;
+using WorkBC.Web.Helpers;
 
 namespace WorkBC.Web.Services
 {
@@ -35,6 +36,9 @@ namespace WorkBC.Web.Services
 
             //format necessary fields and set language where necessary
             jobDetail = FormatJobFields(jobDetail, language);
+
+            // show Posted / Last updated as the B.C. date (job page, print and share)
+            BcTime.ConvertJobDates(jobDetail?.Hits?.HitsHits?.Select(hit => hit.Source));
 
             // figure out if this is a Federal Job or a Wanted/Gartner job
             bool isFederalJob = (jobDetail?.Hits?.HitsHits?.Count ?? 0) > 0 

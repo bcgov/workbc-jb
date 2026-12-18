@@ -14,6 +14,7 @@ using WorkBC.ElasticSearch.Models.Results;
 using WorkBC.ElasticSearch.Search.Queries;
 using WorkBC.Shared.Services;
 using WorkBC.Web.Models;
+using WorkBC.Web.Helpers;
 
 namespace WorkBC.Web.Controllers
 {
@@ -263,9 +264,12 @@ namespace WorkBC.Web.Controllers
             //Get search results from Elastic search
             ElasticSearchResponse results = await query.GetSearchResults();
 
-            return results?.Hits?.HitsHits != null
+            Source[] jobs = results?.Hits?.HitsHits != null
                 ? results.Hits.HitsHits.Select(hit => hit.Source).ToArray()
                 : new Source[] { };
+
+            BcTime.ConvertJobDates(jobs);
+            return jobs;
         }
 
         private bool SavedCareerProfileExists(int id)

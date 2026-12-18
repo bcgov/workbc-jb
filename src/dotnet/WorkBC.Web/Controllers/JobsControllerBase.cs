@@ -5,6 +5,7 @@ using WorkBC.ElasticSearch.Models.JobAttributes;
 using WorkBC.Shared.SystemSettings;
 using WorkBC.Web.Models;
 using WorkBC.Web.Services;
+using WorkBC.Web.Helpers;
 
 namespace WorkBC.Web.Controllers
 {
@@ -42,17 +43,20 @@ namespace WorkBC.Web.Controllers
         }
 
         /// <summary>
-        ///     Sets the "new" bit on a list of jobs
+        ///     Sets the "new" bit on a list of OpenSearch jobs, then converts their
+        ///     dates to B.C. time for display (see <see cref="BcTime"/>).
         /// </summary>
         protected async Task SetNewJobs(Source[] jobs)
         {
-            // set the IsNew bit on new jobs
+            // set the IsNew bit on new jobs (compared in UTC, as before)
             DateTime newJobDate = await GetNewJobDate();
 
             foreach (Source job in jobs)
             {
                 job.IsNew = job.DatePosted >= newJobDate;
             }
+
+            BcTime.ConvertJobDates(jobs);
         }
     }
 }
