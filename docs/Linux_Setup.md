@@ -20,12 +20,12 @@ gunzip -k -c scripts/jobboard-full.sql.gz | docker-compose-jb exec -T postgres p
 docker-compose-jb up
 ```
 - Allow for ~30 minutes to repopulate the full database, including jobs import, until the Docker logs settle.
-- Run the full indexing job manually (the indexers are now PHP, in the `php-cli` container):
+- Run the full indexing job manually (the indexers are in the `php-cli` container):
 ```bash
 docker-compose-jb exec php-cli bash
-cd /app/workbc-indexers-innovibe-v2
+cd /app/workbc-indexers-innovibe
 php src/index.php -r
-cd /app/workbc-indexers-federal-v2
+cd /app/workbc-indexers-federal
 php src/index.php # without -r to avoid resetting the index
 ```
 

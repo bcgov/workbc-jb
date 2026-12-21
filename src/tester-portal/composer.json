@@ -1,0 +1,33 @@
+{
+    "name": "workbc/tester-ip-portal",
+    "description": "WorkBC tester self-serve portal – IDIR sign-in, adds the caller's public IP to the AWS WAF tester IP sets",
+    "type": "project",
+    "require": {
+        "php": ">=8.3",
+        "ext-json": "*",
+        "ext-sodium": "*",
+        "aws/aws-sdk-php": "^3.300",
+        "guzzlehttp/guzzle": "^7.9"
+    },
+    "autoload": {
+        "psr-4": {
+            "WorkBC\\TesterPortal\\": "src/"
+        }
+    },
+    "scripts": {
+        "pre-autoload-dump": "Aws\\Script\\Composer\\Composer::removeUnusedServices"
+    },
+    "extra": {
+        "aws/aws-sdk-php": [
+            "WAFV2",
+            "Sts"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true,
+        "platform": {
+            "php": "8.3.37"
+        }
+    }
+}
