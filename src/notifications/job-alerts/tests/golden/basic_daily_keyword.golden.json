@@ -22,7 +22,7 @@
   "query": {
     "bool": {
       "must": [
-        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999" } } } ] } },{ "bool": { "should" : [ { "simple_query_string": { "query": "baker|cook", "fields": ["EmployerName^4","JobId^10","Title^5","AllSkills^1","JobDescription^1","City^2"], "default_operator": "AND", "quote_field_suffix": ".exact" } } ] } }
+        { "bool": { "should" : [ { "range": { "DatePosted": { "gte": "2026-07-15T00:00:00.000", "lte": "2026-07-16T23:59:59.999", "time_zone": "-07:00" } } } ] } },{ "bool": { "should" : [ { "simple_query_string": { "query": "baker|cook", "fields": ["EmployerName^4","JobId^10","Title^5","AllSkills^1","JobDescription^1","City^2"], "default_operator": "AND", "quote_field_suffix": ".exact" } } ] } }
       ],
       "must_not": [
         

@@ -53,6 +53,7 @@ indexers/innovibe/
 │   ├── Service/IndexMaintenanceService.php # --reindex (drop+create+flag), --reopen.
 │   └── index.php                           # CLI entry point.
 ├── resources/                              # ES index mapping + synonym templates (##SYNONYM##).
+├── tests/run_tests.php                     # Unit checks for the date mapping (not in the image).
 ├── Dockerfile                              # Multi-stage Alpine build (PHP 8.3 + pdo_pgsql).
 ├── .env.example
 ├── composer.json                           # monolog, guzzle, vlucas/phpdotenv.
@@ -92,6 +93,16 @@ mapping; NOC 2021 from the highest-scored `nocMatches` (validated against
 `"NocCodes2021"`); title cleanup (strip U+200B, all-caps → lowercase,
 `\bpt\b`→PT / `\bft\b`→FT); `ExternalSource`; and `SalarySort`.
 
+**Dates.** `DatePosted` is the feed's `postedDate` (falling back to
+`createdAt`), `LastUpdated` is `updatedAt`, and `ExpireDate` is `updatedAt` +
+`WANTED_JOB_EXPIRY_DAYS`; all three are stored as UTC without an offset. A
+`postedDate` at exactly midnight UTC (`2026-12-14T00:00:00.000Z`) is a calendar
+day rather than an instant, so it is stored as the start of that day in B.C.
+(`2026-12-14T07:00:00`, fixed UTC-7): the job then shows that date and matches
+the Date Posted filters on that day. `LastUpdated` is never earlier than
+`DatePosted`. `JobImportService::postedDate()` in the Innovibe importer applies
+the same rule to `Jobs.DatePosted`.
+
 ## Database (existing schema — no migrations owned here)
 
 | Table | Purpose |
@@ -126,6 +137,14 @@ This indexer does **not** create or alter tables.
 | `-o` / `--reopen` | Close + reopen both indexes to reload the synonym file. |
 | `-n` / `--noreindex` | Skip the indexing loop (purge still runs). |
 | `-d` / `--debug` | Print the active-in-ES vs active-in-`Jobs` JobId diff and exit. |
+
+## Tests
+
+```bash
+php tests/run_tests.php      # no database or Elasticsearch needed
+```
+
+Covers the date mapping (`InnovibeDocumentMapper::jobDates()`).
 
 ## Build & Run
 

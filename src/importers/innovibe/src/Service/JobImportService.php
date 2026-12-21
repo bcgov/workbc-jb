@@ -653,7 +653,7 @@ final class JobImportService
         // "New" badge on the board and the JobVersions diff. updatedAt only
         // anchors ExpireDate, which has to keep rolling forward while the
         // job is still being re-scraped.
-        $actualDatePosted = date('Y-m-d H:i:s', strtotime($j['postedDate'] ?? $j['createdAt'] ?? 'now'));
+        $actualDatePosted = self::postedDate($j);
         $datePosted       = $actualDatePosted;
         $refreshDate      = date('Y-m-d H:i:s', strtotime($j['updatedAt'] ?? $j['postedDate'] ?? $j['createdAt'] ?? 'now'));
         $expireDate       = date('Y-m-d H:i:s', strtotime($refreshDate . ' +90 days'));
@@ -758,6 +758,40 @@ final class JobImportService
             'expireDate'    => $expireDate,
             'employerName'  => mb_substr($employerName, 0, 100),
         ];
+    }
+
+    /**
+     * Jobs.DatePosted / ActualDatePosted for a feed posting, in Pacific time
+     * like the other dates this importer writes.
+     *
+     * Innovibe sends postedDate either as a real timestamp or, when the
+     * source site only shows a day, as that day at exactly 00:00:00.000Z.
+     * Converted as an instant, a day-only value becomes 5 pm the day before
+     * and the job is listed one day early, so it is kept as that calendar
+     * day. Real timestamps (and createdAt, used when there is no postedDate)
+     * are converted to Pacific time.
+     *
+     * Mirrors InnovibeDocumentMapper::jobDates() in the Innovibe indexer,
+     * which stores a day-only value as B.C. midnight of that day.
+     *
+     * @param array<string,mixed> $j
+     */
+    public static function postedDate(array $j): string
+    {
+        $raw = $j['postedDate'] ?? null;
+        if (is_string($raw) && trim($raw) !== '') {
+            try {
+                $utc = new \DateTimeZone('UTC');
+                $posted = (new \DateTimeImmutable($raw, $utc))->setTimezone($utc);
+                if ($posted->format('H:i:s.u') === '00:00:00.000000') {
+                    return $posted->format('Y-m-d') . ' 00:00:00';
+                }
+            } catch (\Throwable) {
+                // not a date: left to the conversion below, as before
+            }
+        }
+
+        return date('Y-m-d H:i:s', strtotime($j['postedDate'] ?? $j['createdAt'] ?? 'now'));
     }
 
     /**

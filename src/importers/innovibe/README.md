@@ -45,6 +45,7 @@ importers/innovibe/
 │   ├── Service/JobImportService.php    # Pipeline orchestrator:
 │   │                                   #   import / upsert / expire / sync.
 │   └── import.php                      # CLI entry point.
+├── tests/run_tests.php                 # Unit checks for the posted-date mapping (not in the image).
 ├── Dockerfile                          # Multi-stage Alpine build (PHP 8.3 + pdo_pgsql).
 │                                       # Runs ENTRYPOINT ["php", "src/import.php"].
 ├── .dockerignore
@@ -106,6 +107,20 @@ duplicate-hash check on `JobPostEnglish` makes re-runs safe.
 The console output uses single-character markers per job (`I`/`U`/`S`/`H`/`E`)
 for compact log lines.
 
+### Posted date
+
+`Jobs.DatePosted` / `ActualDatePosted` come from the feed's `postedDate`
+(falling back to `createdAt`) and are written as B.C. local time. A
+`postedDate` at exactly midnight UTC (`2026-12-14T00:00:00.000Z`) is a calendar
+day rather than an instant, so it is stored as that day (`2026-12-14 00:00:00`)
+instead of being converted to the evening before.
+`InnovibeDocumentMapper::jobDates()` in the Innovibe indexer applies the same
+rule to the search index.
+
+Rows imported before this rule existed are corrected by the one-off script
+`src/scripts/innovibe/day-only-posted-dates.sql` (run once per environment,
+right after the new importer and indexer images are deployed).
+
 ### NOC 2021 code handling
 
 The highest-scored `nocMatches[].code` is taken, then **validated against the
@@ -163,6 +178,14 @@ cp .env.example .env
 | Flag | Purpose |
 |---|---|
 | `--bulk` | Fetch ALL jobs (drop the `postedFrom=yesterday` filter). Use after a long outage or when you suspect missed days. Heavier on the API and DB; takes minutes rather than seconds. |
+
+## Tests
+
+```bash
+php tests/run_tests.php      # no database needed
+```
+
+Covers the posted-date mapping (`JobImportService::postedDate()`).
 
 ## Build & Run
 

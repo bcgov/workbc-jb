@@ -7,6 +7,7 @@ using WorkBC.ElasticSearch.Models.JobAttributes;
 using WorkBC.ElasticSearch.Models.Results;
 using WorkBC.ElasticSearch.Search.Queries;
 using WorkBC.Web.Models.Search;
+using WorkBC.Web.Helpers;
 
 namespace WorkBC.Web.Services
 {
@@ -43,6 +44,7 @@ namespace WorkBC.Web.Services
 
             //Process in the correct format
             Source[] jobs = esr.Hits.HitsHits.Select(hit => hit.Source).ToArray();
+            BcTime.ConvertJobDates(jobs);
 
             foreach(Source job in jobs)
             {
