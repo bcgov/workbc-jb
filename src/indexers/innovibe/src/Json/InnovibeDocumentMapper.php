@@ -36,6 +36,11 @@ final class InnovibeDocumentMapper
     private const SPECIAL_NOC_2021_CODES = [11, 12, 13, 14, 15];
     private const SPECIAL_NOC_2021_REPLACEMENT = 18;
 
+    // B.C. keeps UTC-7 all year. A fixed offset, the same one the Date Posted
+    // search filters ("time_zone": "-07:00") and BcTime in WorkBC.Web use, so
+    // the three agree whatever a zone database says.
+    private const BC_UTC_OFFSET = '-07:00';
+
     /** @var array<int,array{title:?string,frenchTitle:?string}>|null */
     private ?array $nocGroups2021 = null;
     /** @var array<string,string>|null  lower-case city name → region label */
@@ -112,11 +117,7 @@ final class InnovibeDocumentMapper
         $employmentTypes = is_array($j['employmentType'] ?? null) ? $j['employmentType'] : [];
         $empTypeStr = strtolower(implode(' ', array_map('strval', $employmentTypes)));
 
-        // Dates
-        $postedDateStr = $j['postedDate'] ?? $j['createdAt'] ?? null;
-        $postedDate = $this->parseDateUtc($postedDateStr) ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $updatedAtStr = $j['updatedAt'] ?? $postedDateStr;
-        $refreshedDate = $this->parseDateUtc($updatedAtStr) ?? $postedDate;
+        $dates = self::jobDates($j, $this->wantedJobExpiryDays);
 
         // Location: prefer a BC location
         $city = '';
@@ -161,12 +162,8 @@ final class InnovibeDocumentMapper
 
         $job = [
             'JobId' => $jobId,
-            // True posting date — never $refreshedDate: updatedAt is bumped
-            // on every scrape cycle and would keep the job flagged "New".
-            // ExpireDate below stays on $refreshedDate so a still-scraped
-            // job keeps rolling forward instead of expiring.
-            'DatePosted' => $this->formatNaive($postedDate),
-            'LastUpdated' => $this->formatNaive($refreshedDate),
+            'DatePosted' => $dates['DatePosted'],
+            'LastUpdated' => $dates['LastUpdated'],
             'Lang' => 'en',
             'SkillCategories' => [],
             'City' => [$this->getJobCity($city)],
@@ -179,7 +176,7 @@ final class InnovibeDocumentMapper
             // serializes the object as {} (an empty object, not []).
             'EmploymentTerms' => new \stdClass(),
             'IsFederalJob' => false,
-            'ExpireDate' => $this->formatNaive($refreshedDate->add(new \DateInterval('P' . $this->wantedJobExpiryDays . 'D'))),
+            'ExpireDate' => $dates['ExpireDate'],
             'Industry' => $industry,
             'JobDescription' => $description,
             'Occupation' => '',
@@ -670,9 +667,56 @@ final class InnovibeDocumentMapper
         $this->log->info(count($this->duplicateCities) . ' duplicate cities loaded for disambiguation');
     }
 
+    // ── dates ──────────────────────────────────────────────────────
+
+    /**
+     * The dates of a posting as they are stored in the index.
+     *
+     * DatePosted is the feed's postedDate (createdAt when there is none),
+     * never updatedAt: that one is bumped on every scrape cycle and would
+     * keep the job flagged "New".
+     *
+     * Innovibe sends postedDate either as a real timestamp or, when the
+     * source site only shows a day, as that day at exactly 00:00:00.000Z.
+     * Stored as that instant, a day-only value falls on the previous evening
+     * in B.C.: the job would be listed one day early and miss the "Today"
+     * filter on its own date. It is stored as B.C. midnight of that day
+     * instead. Real timestamps are stored as sent.
+     *
+     * LastUpdated is updatedAt, but never earlier than DatePosted, so a job
+     * cannot read "last updated" the day before it was "posted".
+     *
+     * ExpireDate keeps counting from the updatedAt the feed sent, so a job
+     * that is still being scraped rolls forward instead of expiring.
+     *
+     * Mirrors JobImportService::postedDate() in the Innovibe importer.
+     *
+     * @param array<string,mixed> $j
+     * @return array{DatePosted:string,LastUpdated:string,ExpireDate:string}
+     */
+    public static function jobDates(array $j, int $expiryDays): array
+    {
+        $postedDateStr = $j['postedDate'] ?? $j['createdAt'] ?? null;
+        $postedDate = self::parseDateUtc($postedDateStr) ?? new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $updatedAtStr = $j['updatedAt'] ?? $postedDateStr;
+        $refreshedDate = self::parseDateUtc($updatedAtStr) ?? $postedDate;
+
+        $datePosted = $postedDate;
+        if (isset($j['postedDate']) && $postedDate->format('H:i:s.u') === '00:00:00.000000') {
+            $datePosted = new \DateTimeImmutable($postedDate->format('Y-m-d') . 'T00:00:00' . self::BC_UTC_OFFSET);
+        }
+        $lastUpdated = $refreshedDate < $datePosted ? $datePosted : $refreshedDate;
+
+        return [
+            'DatePosted' => self::formatNaive($datePosted),
+            'LastUpdated' => self::formatNaive($lastUpdated),
+            'ExpireDate' => self::formatNaive($refreshedDate->add(new \DateInterval('P' . $expiryDays . 'D'))),
+        ];
+    }
+
     // ── parsing helpers ────────────────────────────────────────────
 
-    private function parseDateUtc(mixed $raw): ?\DateTimeImmutable
+    private static function parseDateUtc(mixed $raw): ?\DateTimeImmutable
     {
         if ($raw === null) {
             return null;
@@ -682,7 +726,9 @@ final class InnovibeDocumentMapper
             return null;
         }
         try {
-            return new \DateTimeImmutable($raw, new \DateTimeZone('UTC'));
+            $utc = new \DateTimeZone('UTC');
+
+            return (new \DateTimeImmutable($raw, $utc))->setTimezone($utc);
         } catch (\Throwable) {
             return null;
         }
@@ -695,7 +741,7 @@ final class InnovibeDocumentMapper
      * Newtonsoft serializes without a "Z" or offset. We keep the same wall-clock
      * instant (parsed as UTC) and drop the offset to match byte-for-byte.
      */
-    private function formatNaive(\DateTimeImmutable $dt): string
+    private static function formatNaive(\DateTimeImmutable $dt): string
     {
         return $dt->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s');
     }
