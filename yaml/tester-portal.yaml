@@ -7,11 +7,15 @@
 #
 # Create the secret once:
 #
+#   ORIGIN_VERIFY_SECRET="$(openssl rand -hex 32)"
 #   kubectl create secret generic tester-portal-secret -n app \
 #     --from-literal=APP_SECRET="$(openssl rand -base64 48)" \
-#     --from-literal=ORIGIN_VERIFY_SECRET=''
+#     --from-literal=ORIGIN_VERIFY_SECRET="$ORIGIN_VERIFY_SECRET"
 #
-# ORIGIN_VERIFY_SECRET stays empty until the distribution sends an X-Origin-Verify origin header.
+# The distribution must send the same ORIGIN_VERIFY_SECRET value as its X-Origin-Verify origin
+# custom header; until it does, the portal answers 403 to everything except /health. Do not leave
+# it empty: the portal would then also accept requests that reach the load balancer directly,
+# where the caller's address header can be forged.
 # The Keycloak client is public, so there is no client secret.
 #
 # Apply with the image, the Keycloak client ID and the two WAF IP set IDs filled in (they are
