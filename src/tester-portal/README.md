@@ -88,7 +88,9 @@ infrastructure team. These pieces live outside the repo:
    - an origin custom header **`X-Origin-Verify: <ORIGIN_VERIFY_SECRET>`**. The load balancer
      can be reached without CloudFront, and there the address header can be forged; with the
      secret set on both sides the portal answers 403 to anything that did not come through the
-     distribution. Leave `ORIGIN_VERIFY_SECRET` empty while the distribution does not send it.
+     distribution. Always set it: with an empty `ORIGIN_VERIFY_SECRET` the portal skips this
+     check, and a signed-in user who reaches the load balancer directly could add any address.
+     While the two sides do not match, the portal answers 403 to everything except `/health`.
 6. **DNS**: the portal host name pointing at the distribution.
 7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
    alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.

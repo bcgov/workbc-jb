@@ -39,7 +39,7 @@ $check = static function (string $name, mixed $expected, mixed $actual) use (&$p
 final class FakeStore implements IpSetStore
 {
     /** @var array<string,list<string>> */
-    public array $sets = ['tester_ipv4' => ['198.51.100.7/32'], 'tester_ipv6' => ['2604:3d08:4680:0c20:82df:5f1c:8a99:1442/128']];
+    public array $sets = ['tester_ipv4' => ['198.51.100.7/32'], 'tester_ipv6' => ['2001:db8:4680:0c20:82df:5f1c:8a99:1442/128']];
     public int $conflicts = 0;
     public int $updates = 0;
     public bool $down = false;
@@ -84,23 +84,23 @@ $check('unknown source', null, Ip::fromRequest('x-real-ip', ['x-real-ip' => '203
 $check('v4-mapped v6 becomes v4', '203.0.113.9', Ip::normalize('::ffff:203.0.113.9'));
 
 // ---- Ip: public or not, CIDR arithmetic
-$check('public v4', true, Ip::isPublic('23.16.98.21'));
+$check('public v4', true, Ip::isPublic('203.0.113.21'));
 $check('private v4', false, Ip::isPublic('10.1.2.3'));
 $check('loopback', false, Ip::isPublic('127.0.0.1'));
-$check('public v6', true, Ip::isPublic('2604:3d08:4680:c20::1'));
+$check('public v6', true, Ip::isPublic('2001:4860:4860::8888'));
 $check('link-local v6', false, Ip::isPublic('fe80::1'));
-$check('cidr v4', '23.16.98.21/32', Ip::toCidr('23.16.98.21'));
-$check('cidr v6 /64', '2604:3d08:4680:c20::/64', Ip::toCidr('2604:3d08:4680:c20:82df:5f1c:8a99:1442', 64));
-$check('cidr v6 /128', '2604:3d08:4680:c20:82df:5f1c:8a99:1442/128', Ip::toCidr('2604:3d08:4680:c20:82df:5f1c:8a99:1442', 128));
-$check('cidr v6 /56', '2604:3d08:4680:c00::/56', Ip::toCidr('2604:3d08:4680:c20:82df:5f1c:8a99:1442', 56));
-$check('contains same v4', true, Ip::cidrContains('23.16.98.21/32', '23.16.98.21/32'));
-$check('contains wider v4', true, Ip::cidrContains('23.16.0.0/16', '23.16.98.21/32'));
-$check('contains other v4', false, Ip::cidrContains('23.16.98.22/32', '23.16.98.21/32'));
-$check('narrower does not contain wider', false, Ip::cidrContains('23.16.98.21/32', '23.16.0.0/16'));
-$check('contains zero-padded v6', true, Ip::cidrContains('2604:3d08:4680:0c20:0000:0000:0000:0000/64', '2604:3d08:4680:c20::/64'));
-$check('/128 does not cover its /64', false, Ip::cidrContains('2604:3d08:4680:0c20:82df:5f1c:8a99:1442/128', '2604:3d08:4680:c20::/64'));
-$check('families never mix', false, Ip::cidrContains('0.0.0.0/0', '2604:3d08::/64'));
-$check('garbage cidr', false, Ip::cidrContains('not-an-ip/32', '23.16.98.21/32'));
+$check('cidr v4', '203.0.113.21/32', Ip::toCidr('203.0.113.21'));
+$check('cidr v6 /64', '2001:db8:4680:c20::/64', Ip::toCidr('2001:db8:4680:c20:82df:5f1c:8a99:1442', 64));
+$check('cidr v6 /128', '2001:db8:4680:c20:82df:5f1c:8a99:1442/128', Ip::toCidr('2001:db8:4680:c20:82df:5f1c:8a99:1442', 128));
+$check('cidr v6 /56', '2001:db8:4680:c00::/56', Ip::toCidr('2001:db8:4680:c20:82df:5f1c:8a99:1442', 56));
+$check('contains same v4', true, Ip::cidrContains('203.0.113.21/32', '203.0.113.21/32'));
+$check('contains wider v4', true, Ip::cidrContains('203.0.0.0/16', '203.0.113.21/32'));
+$check('contains other v4', false, Ip::cidrContains('203.0.113.22/32', '203.0.113.21/32'));
+$check('narrower does not contain wider', false, Ip::cidrContains('203.0.113.21/32', '203.0.0.0/16'));
+$check('contains zero-padded v6', true, Ip::cidrContains('2001:db8:4680:0c20:0000:0000:0000:0000/64', '2001:db8:4680:c20::/64'));
+$check('/128 does not cover its /64', false, Ip::cidrContains('2001:db8:4680:0c20:82df:5f1c:8a99:1442/128', '2001:db8:4680:c20::/64'));
+$check('families never mix', false, Ip::cidrContains('0.0.0.0/0', '2001:db8::/64'));
+$check('garbage cidr', false, Ip::cidrContains('not-an-ip/32', '203.0.113.21/32'));
 
 // ---- Sealer
 $sealer = new Sealer(str_repeat('s', 40));
@@ -130,14 +130,14 @@ $check('config missing', ['APP_SECRET (32 characters or more)', 'KEYCLOAK_CLIENT
 
 $store = new FakeStore();
 $registrar = new IpRegistrar($config, $store);
-$check('new v4 added', IpRegistrar::ADDED, $registrar->register('23.16.98.21'));
-$check('v4 set appended, old entry kept', ['198.51.100.7/32', '23.16.98.21/32'], $store->sets['tester_ipv4']);
+$check('new v4 added', IpRegistrar::ADDED, $registrar->register('203.0.113.21'));
+$check('v4 set appended, old entry kept', ['198.51.100.7/32', '203.0.113.21/32'], $store->sets['tester_ipv4']);
 $check('description passed back', ['Tester IP'], $store->descriptions);
-$check('same v4 again', IpRegistrar::ALREADY_PRESENT, $registrar->register('23.16.98.21'));
+$check('same v4 again', IpRegistrar::ALREADY_PRESENT, $registrar->register('203.0.113.21'));
 $check('no second write', 1, $store->updates);
-$check('new v6 goes to the v6 set as /64', IpRegistrar::ADDED, $registrar->register('2604:3d08:4680:c20:82df:5f1c:8a99:1442'));
-$check('v6 set', ['2604:3d08:4680:0c20:82df:5f1c:8a99:1442/128', '2604:3d08:4680:c20::/64'], $store->sets['tester_ipv6']);
-$check('another address in that /64', IpRegistrar::ALREADY_PRESENT, $registrar->register('2604:3d08:4680:c20::beef'));
+$check('new v6 goes to the v6 set as /64', IpRegistrar::ADDED, $registrar->register('2001:db8:4680:c20:82df:5f1c:8a99:1442'));
+$check('v6 set', ['2001:db8:4680:0c20:82df:5f1c:8a99:1442/128', '2001:db8:4680:c20::/64'], $store->sets['tester_ipv6']);
+$check('another address in that /64', IpRegistrar::ALREADY_PRESENT, $registrar->register('2001:db8:4680:c20::beef'));
 $check('isRegistered yes', true, $registrar->isRegistered('198.51.100.7'));
 $check('isRegistered no', false, $registrar->isRegistered('198.51.100.8'));
 
