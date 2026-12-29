@@ -1,6 +1,6 @@
 # Shared build base for the five PHP console apps baked into this shell image.
 # dom/simplexml/xml are compiled into the official image; only pdo_pgsql needs building.
-FROM php:8.3.37-cli-bookworm AS build-base
+FROM php:8.3.38-cli-bookworm AS build-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev unzip \
     && docker-php-ext-install pdo_pgsql \
@@ -36,14 +36,18 @@ RUN composer install --no-dev --no-interaction --optimize-autoloader --prefer-di
 COPY notifications/job-alerts/src/ src/
 COPY notifications/job-alerts/resources/ resources/
 
-FROM php:8.3.37-cli-bookworm
+FROM php:8.3.38-cli-bookworm
 # psql comes from apt.postgresql.org (client 16, same repo and major as dotnet/dotnet-cli.Dockerfile)
 # because bookworm itself only packages PostgreSQL 15. The pgdg repo is added before
 # libpq-dev so the headers pdo_pgsql compiles against and the runtime libpq5 are the same
 # build. libpq5 is named explicitly so it survives the --auto-remove of libpq-dev.
 # tzdata is (re)installed so the OS zoneinfo is bookworm's 2026b-0+deb12u1 or newer;
 # 2026b is the release that encodes B.C.'s permanent UTC-7 from 2026-11-01.
+# apt-get upgrade applies the Debian security updates published since the base image was built;
+# a pinned PHP patch tag is no longer rebuilt once the next PHP release is out. --force-confold
+# keeps the image's own config files if an updated package ships a new default.
 RUN apt-get update \
+    && apt-get upgrade -y -o Dpkg::Options::=--force-confold \
     && apt-get install -y --no-install-recommends tzdata \
     && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc -o /etc/apt/trusted.gpg.d/postgresql.asc \
     && echo "deb http://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
@@ -55,7 +59,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* /tmp/* \
     && ln -snf /usr/share/zoneinfo/America/Vancouver /etc/localtime \
     && echo "America/Vancouver" > /etc/timezone
-# PHP ignores the OS tzdata and ships its own copy; every 8.3.x release (8.3.37 included)
+# PHP ignores the OS tzdata and ships its own copy; every 8.3.x release (8.3.38 included)
 # bundles 2026a, which predates B.C.'s move to permanent UTC-7 (tzdata 2026b, effective
 # 2026-11-01 02:00). The PECL timezonedb extension replaces the bundled copy so
 # America/Vancouver stays -07. 2026.6 = tzdata 2026f.

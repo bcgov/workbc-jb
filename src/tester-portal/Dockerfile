@@ -1,5 +1,5 @@
 # ── Composer stage ───────────────────────────────────────────────
-FROM php:8.3.37-cli-bookworm AS build
+FROM php:8.3.38-cli-bookworm AS build
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends unzip \
@@ -16,7 +16,14 @@ COPY public/ public/
 
 # ── Runtime stage ────────────────────────────────────────────────
 # Everything the portal needs (curl, openssl, sodium, simplexml) is compiled into the official image.
-FROM php:8.3.37-apache-bookworm
+FROM php:8.3.38-apache-bookworm
+
+# apt-get upgrade applies the Debian security updates (Apache included) published since the base
+# image was built; a pinned PHP patch tag is no longer rebuilt once the next PHP release is out.
+# --force-confold keeps the image's own config files if an updated package ships a new default.
+RUN apt-get update \
+    && apt-get upgrade -y -o Dpkg::Options::=--force-confold \
+    && rm -rf /var/lib/apt/lists/*
 
 # Apache listens on 8080 and sends every path to the front controller.
 COPY docker/apache.conf /etc/apache2/sites-available/000-default.conf
