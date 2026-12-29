@@ -7,7 +7,7 @@ namespace WorkBC\TesterPortal;
 /**
  * The whole portal:
  *
- *   GET  /             the caller's detected address and the "Add my IP address" button (IDIR sign-in first)
+ *   GET  /             the caller's IPv6 and IPv4 addresses and the button that adds them (IDIR sign-in first)
  *   POST /register     adds the address(es) to the tester_ipv4 / tester_ipv6 WAF IP sets
  *   GET  /probe        reports the caller's address on a single-family host name (see README, "IPv4 and IPv6")
  *   GET  /login, /signin-oidc, /logout, /signed-out
@@ -17,7 +17,8 @@ final class App
 {
     private const SESSION_COOKIE = 'tp_session';
     private const OIDC_COOKIE = 'tp_oidc';
-    private const PROBE_TTL = 300;
+    /** The ticket is only used while the page loads. */
+    private const PROBE_TICKET_TTL = 300;
 
     private readonly View $view;
 
@@ -63,6 +64,7 @@ final class App
             : $this->sealer->open('session', $cookies[self::SESSION_COOKIE] ?? '');
 
         return match (true) {
+            $method === 'OPTIONS' && $path === '/probe' => $this->probePreflight(),
             $method === 'GET' && $path === '/probe' => $this->probe($query, $clientIp),
             $method === 'GET' && $path === '/login' => $this->login(),
             $method === 'GET' && $path === '/signin-oidc' => $this->signinCallback($query, $cookies),
@@ -82,9 +84,15 @@ final class App
     {
         $current = null;
         if ($clientIp !== null && Ip::isPublic($clientIp)) {
-            $current = ['ip' => $clientIp, 'cidr' => $this->registrar->cidrFor($clientIp), 'registered' => $this->isRegistered($clientIp)];
+            $current = [
+                'ip' => $clientIp,
+                'family' => Ip::family($clientIp),
+                'cidr' => $this->registrar->cidrFor($clientIp),
+                'registered' => $this->isRegistered($clientIp),
+                'token' => $this->sealer->seal('probe-result', ['sub' => $session['sub'], 'ip' => $clientIp], $this->addressTokenTtl()),
+            ];
         }
-        $ticket = $this->sealer->seal('probe-ticket', ['sub' => $session['sub']], self::PROBE_TTL);
+        $ticket = $this->sealer->seal('probe-ticket', ['sub' => $session['sub']], self::PROBE_TICKET_TTL);
 
         return $this->view->home($session, $current, $ticket);
     }
@@ -99,23 +107,32 @@ final class App
             return $this->view->message(400, 'Please try again', 'The form had expired. Go back and press the button again.');
         }
 
-        // The address this request came from, plus any the browser collected from the single-family probe
-        // hosts. A probe result is sealed by /probe for this user, so the browser cannot invent an address.
+        // The address this request came from, plus any sealed tokens from the initial page load or the
+        // single-family probe hosts. Every token is sealed for this user, so the browser cannot invent an address.
         $ips = $clientIp === null ? [] : [$clientIp];
         foreach (array_slice((array) ($form['probe'] ?? []), 0, 4) as $token) {
             $probe = is_string($token) ? $this->sealer->open('probe-result', $token) : null;
             if ($probe !== null && ($probe['sub'] ?? null) === $session['sub'] && is_string($probe['ip'] ?? null)) {
-                $ips[] = $probe['ip'];
+                $normalized = Ip::normalize($probe['ip']);
+                if ($normalized !== null) {
+                    $ips[] = $normalized;
+                }
             }
         }
         $ips = array_values(array_unique($ips));
+        usort($ips, static fn (string $a, string $b): int => (int) Ip::isV6($b) <=> (int) Ip::isV6($a));
         if ($ips === []) {
             return $this->view->message(400, 'No address found', 'Your public IP address could not be detected, so nothing was added.');
         }
 
         $results = [];
         foreach ($ips as $ip) {
-            $entry = ['ip' => $ip, 'cidr' => $this->registrar->cidrFor($ip), 'set' => $this->registrar->setFor($ip)['name']];
+            $entry = [
+                'ip' => $ip,
+                'family' => Ip::family($ip),
+                'cidr' => $this->registrar->cidrFor($ip),
+                'set' => $this->registrar->setFor($ip)['name'],
+            ];
             if (!Ip::isPublic($ip)) {
                 $entry['result'] = 'not_public';
             } else {
@@ -134,6 +151,16 @@ final class App
         return $this->view->registered($results);
     }
 
+    private function probePreflight(): Response
+    {
+        return new Response(204, '', [
+            'Access-Control-Allow-Origin' => $this->config->publicUrl,
+            'Access-Control-Allow-Methods' => 'GET, OPTIONS',
+            'Access-Control-Max-Age' => '600',
+            'Vary' => 'Origin',
+        ]);
+    }
+
     /** @param array<string,mixed> $query */
     private function probe(array $query, ?string $clientIp): Response
     {
@@ -146,13 +173,24 @@ final class App
         } else {
             $response = Response::json(200, [
                 'ip' => $clientIp,
+                'family' => Ip::family($clientIp),
+                'cidr' => $this->registrar->cidrFor($clientIp),
                 'registered' => $this->isRegistered($clientIp),
-                'token' => $this->sealer->seal('probe-result', ['sub' => $ticket['sub'], 'ip' => $clientIp], self::PROBE_TTL),
+                'token' => $this->sealer->seal('probe-result', ['sub' => $ticket['sub'], 'ip' => $clientIp], $this->addressTokenTtl()),
             ]);
         }
         $response->headers += $cors;
 
         return $response;
+    }
+
+    /**
+     * An address token sits in the page until the button is pressed, which can be any time before the
+     * sign-in ends. A shorter life would drop the second address of a page left open, without a word.
+     */
+    private function addressTokenTtl(): int
+    {
+        return $this->config->sessionMinutes * 60;
     }
 
     private function login(): Response

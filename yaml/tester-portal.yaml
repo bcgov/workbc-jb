@@ -43,7 +43,7 @@ data:
   WAF_IPV4_SET_ID: "__WAF_IPV4_SET_ID__"
   WAF_IPV6_SET_NAME: "tester_ipv6"
   WAF_IPV6_SET_ID: "__WAF_IPV6_SET_ID__"
-  IPV6_PREFIX_LENGTH: "64"
+  IPV6_PREFIX_LENGTH: "128"
 ---
 apiVersion: apps/v1
 kind: Deployment

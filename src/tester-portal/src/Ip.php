@@ -46,8 +46,11 @@ final class Ip
             return self::normalize($m[1]);
         }
         $colon = strrpos($value, ':');
+        if ($colon === false || !preg_match('/^\d+$/', substr($value, $colon + 1))) {
+            return null;
+        }
 
-        return $colon === false ? null : self::normalize(substr($value, 0, $colon));
+        return self::normalize(substr($value, 0, $colon));
     }
 
     /** Canonical text form, or null when the value is not an IP address. IPv4-mapped IPv6 becomes plain IPv4. */
@@ -69,6 +72,12 @@ final class Ip
         return str_contains($ip, ':');
     }
 
+    /** @return 'ipv4'|'ipv6' */
+    public static function family(string $ip): string
+    {
+        return self::isV6($ip) ? 'ipv6' : 'ipv4';
+    }
+
     /** False for private, loopback, link-local and other reserved ranges: those never reach CloudFront. */
     public static function isPublic(string $ip): bool
     {
@@ -76,10 +85,10 @@ final class Ip
     }
 
     /**
-     * The entry stored in the WAF IP set: /32 for IPv4; for IPv6 the enclosing network of
-     * $ipv6PrefixLength bits (home routers hand a device a new address inside the same /64 every day).
+     * The entry stored in the WAF IP set: /32 for IPv4; /128 by default for IPv6 (or an enclosing
+     * network of $ipv6PrefixLength bits when configured).
      */
-    public static function toCidr(string $ip, int $ipv6PrefixLength = 64): string
+    public static function toCidr(string $ip, int $ipv6PrefixLength = 128): string
     {
         if (!self::isV6($ip)) {
             return $ip . '/32';

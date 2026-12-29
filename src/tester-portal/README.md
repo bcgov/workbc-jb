@@ -6,9 +6,10 @@ that blocks everything except the addresses in the WAF IP sets `tester_ipv4`
 and `tester_ipv6`. This portal lets a tester add their own address:
 
 1. Open the portal link and sign in with IDIR (Keycloak, same flow as the Job Board admin).
-2. The page shows the public address the request arrived from. Nothing is typed in.
-3. Press **Add my IP address**. IPv4 goes into `tester_ipv4` as a `/32`, IPv6 into
-   `tester_ipv6` as its `/64` network. WAF takes a minute or two to apply the change.
+2. The page shows the tester's public IPv6 and IPv4 addresses. Nothing is typed in.
+3. Press the button. One press adds both: IPv4 goes into `tester_ipv4` as a `/32`, IPv6 into
+   `tester_ipv6` as a `/128` (configurable via `IPV6_PREFIX_LENGTH`). WAF takes a minute or two
+   to apply the change.
 
 Plain PHP 8.3 on Apache, no database, no server-side session (cookies are encrypted with
 `APP_SECRET`), so it can run as any number of replicas.
@@ -27,18 +28,30 @@ Plain PHP 8.3 on Apache, no database, no server-side session (cookies are encryp
 
 ## IPv4 and IPv6
 
-A browser reaches the portal over one address family, so one visit reveals one address, while
-the dev sites may be reached over either. To pick up the other one, the page can call the same
-portal on a single-family host name (`/probe`), which returns that address in a token sealed for
-the signed-in user; the button then adds both.
+The page displays both an **IPv6** and an **IPv4** row. A browser reaches the portal over one
+address family, so one visit reveals one address, while the dev sites may be reached over either.
+To pick up the missing family, the page calls the same portal on a single-family host name
+(`/probe`), which reads `CloudFront-Viewer-Address` for that connection and returns the address
+and CIDR in a token sealed for the signed-in user; the button then adds both.
 
 - `IPV4_PROBE_URL`: a host that only resolves to IPv4. With CloudFront that is a second
-  distribution with **IPv6 disabled** pointing at the same origin (a CNAME to a normal
-  distribution always answers on both families).
-- `IPV6_PROBE_URL`: a host that only resolves to IPv6. CloudFront cannot be made IPv6-only, so
-  this needs a DNS provider that can publish an AAAA-only alias record. Optional: a dual-stack
-  browser normally connects to the main host over IPv6 already, so main host + IPv4 probe covers
-  nearly everyone.
+  distribution with **IPv6 disabled** pointing at the same origin and origin headers. Its default
+  `https://<id>.cloudfront.net` domain then has no AAAA record, so it works without a new DNS
+  record; a custom alias such as `dev-acl-v4.workbc.ca` works too.
+- `IPV6_PROBE_URL`: a host that only resolves to IPv6. CloudFront cannot disable IPv4, so the
+  name itself has to be AAAA-only: a Route 53 alias AAAA record (and no A record) pointing at an
+  IPv6-enabled distribution that lists the name as an alternate domain name. The main
+  distribution will do; no third one is needed. A CNAME cannot be used: it answers for every
+  record type, so a CNAME to CloudFront is always dual-stack. Where the parent zone is not hosted
+  in Route 53, delegate the probe name to a Route 53 zone (NS records in the parent) and put the
+  alias AAAA at the top of that zone.
+
+A browser picks the family for the main host by itself and may pick either one, so both probe
+hosts are needed to show both addresses on every visit. With only `IPV4_PROBE_URL` set, a
+visitor whose browser opened the portal over IPv4 gets no IPv6 row.
+
+Each probe host must behave like the main one: the same `X-Origin-Verify` origin header, and
+`CloudFront-Viewer-Address` and the query string (it carries the probe ticket) reaching the origin.
 
 With neither set, the portal adds just the address the visit came from.
 
@@ -53,6 +66,10 @@ APP_ENV=Development PUBLIC_URL=http://localhost:8082 APP_SECRET="$(openssl rand 
 DEV_MODE_BYPASS_ENABLED=true DEV_CLIENT_IP=203.0.113.9 WAF_DRY_RUN=true \
 php -S 127.0.0.1:8082 -t public public/index.php
 ```
+
+To test dual-stack detection locally, start a second local instance with the same `APP_SECRET`
+on another port (e.g. `127.0.0.1:8083` with `DEV_CLIENT_IP=2001:db8:4680:c20:82df:5f1c:8a99:1442`)
+and set `IPV6_PROBE_URL=http://127.0.0.1:8083` (or `IPV4_PROBE_URL`) on the primary instance.
 
 `WAF_DRY_RUN=true` logs instead of calling AWS. Without it (and with `WAF_IPV4_SET_ID` /
 `WAF_IPV6_SET_ID` set) the usual `AWS_*` credentials are used against the real sets.
@@ -92,8 +109,11 @@ infrastructure team. These pieces live outside the repo:
      check, and a signed-in user who reaches the load balancer directly could add any address.
      While the two sides do not match, the portal answers 403 to everything except `/health`.
 6. **DNS**: the portal host name pointing at the distribution.
-7. Optional IPv4 probe host: a second distribution, IPv6 disabled, same origin and settings,
-   alias e.g. `dev-acl-v4.workbc.ca`; set `IPV4_PROBE_URL` to it.
+7. **IPv4 probe host**: a second distribution, IPv6 disabled, same origin and settings; set
+   `IPV4_PROBE_URL` to its `https://<id>.cloudfront.net` address (or to an alias on it).
+8. **IPv6 probe host**: an AAAA-only name (e.g. `dev-acl-v6.workbc.ca`) added to the main
+   distribution as an alternate domain name; set `IPV6_PROBE_URL` to it. See "IPv4 and IPv6"
+   above for the DNS record. Without 7 and 8 the portal still works, one address per visit.
 
 Then create the secret and apply the manifest (commands are at the top of the YAML file).
 After that, every merge to `ams` rolls the new image out with the rest of the dev deployment.

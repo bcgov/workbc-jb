@@ -74,7 +74,10 @@ $check('cf viewer v4', '203.0.113.9', Ip::fromRequest('cloudfront-viewer-address
 $check('cf viewer v6 unbracketed', '2001:db8:85a3::8a2e:370:7334', Ip::fromRequest('cloudfront-viewer-address', ['cloudfront-viewer-address' => '2001:0db8:85a3:0000:0000:8a2e:0370:7334:46532'], '10.0.0.1'));
 $check('cf viewer v6 bracketed', '2001:db8::1', Ip::fromRequest('cloudfront-viewer-address', ['cloudfront-viewer-address' => '[2001:db8::1]:443'], '10.0.0.1'));
 $check('cf viewer missing', null, Ip::fromRequest('cloudfront-viewer-address', ['x-forwarded-for' => '203.0.113.9'], '10.0.0.1'));
+$check('cf viewer non-numeric port', null, Ip::fromRequest('cloudfront-viewer-address', ['cloudfront-viewer-address' => '203.0.113.9:abc'], '10.0.0.1'));
 $check('cf viewer garbage', null, Ip::fromRequest('cloudfront-viewer-address', ['cloudfront-viewer-address' => '<script>:1'], '10.0.0.1'));
+$check('family v4', 'ipv4', Ip::family('203.0.113.9'));
+$check('family v6', 'ipv6', Ip::family('2001:db8::1'));
 $check('xff default skips one proxy', '203.0.113.9', Ip::fromRequest('x-forwarded-for', ['x-forwarded-for' => '6.6.6.6, 203.0.113.9, 130.176.1.1'], '10.0.0.1'));
 $check('xff:0 takes the last entry', '130.176.1.1', Ip::fromRequest('x-forwarded-for:0', ['x-forwarded-for' => '6.6.6.6, 203.0.113.9, 130.176.1.1'], '10.0.0.1'));
 $check('xff:2', '6.6.6.6', Ip::fromRequest('x-forwarded-for:2', ['x-forwarded-for' => '6.6.6.6, 203.0.113.9, 130.176.1.1'], '10.0.0.1'));
@@ -135,9 +138,15 @@ $check('v4 set appended, old entry kept', ['198.51.100.7/32', '203.0.113.21/32']
 $check('description passed back', ['Tester IP'], $store->descriptions);
 $check('same v4 again', IpRegistrar::ALREADY_PRESENT, $registrar->register('203.0.113.21'));
 $check('no second write', 1, $store->updates);
-$check('new v6 goes to the v6 set as /64', IpRegistrar::ADDED, $registrar->register('2001:db8:4680:c20:82df:5f1c:8a99:1442'));
-$check('v6 set', ['2001:db8:4680:0c20:82df:5f1c:8a99:1442/128', '2001:db8:4680:c20::/64'], $store->sets['tester_ipv6']);
-$check('another address in that /64', IpRegistrar::ALREADY_PRESENT, $registrar->register('2001:db8:4680:c20::beef'));
+$check('existing v6 /128 already present', IpRegistrar::ALREADY_PRESENT, $registrar->register('2001:db8:4680:c20:82df:5f1c:8a99:1442'));
+$check('new v6 goes to the v6 set as /128', IpRegistrar::ADDED, $registrar->register('2001:db8:4680:c20::beef'));
+$check('v6 set', ['2001:db8:4680:0c20:82df:5f1c:8a99:1442/128', '2001:db8:4680:c20::beef/128'], $store->sets['tester_ipv6']);
+$check('same v6 /128 again', IpRegistrar::ALREADY_PRESENT, $registrar->register('2001:db8:4680:c20::beef'));
+$check('cidr v6 default /128', '2001:db8:4680:c20::beef/128', Ip::toCidr('2001:db8:4680:c20::beef'));
+$wide = new IpRegistrar(new Config($env + ['IPV6_PREFIX_LENGTH' => '64']), new FakeStore());
+$check('IPV6_PREFIX_LENGTH=64 saves the network', '2001:db8:4680:c20::/64', $wide->cidrFor('2001:db8:4680:c20::beef'));
+$check('IPV6_PREFIX_LENGTH=64 first address in a network', IpRegistrar::ADDED, $wide->register('2001:db8:4680:c20::beef'));
+$check('IPV6_PREFIX_LENGTH=64 covers every other address in it', IpRegistrar::ALREADY_PRESENT, $wide->register('2001:db8:4680:c20:1:2:3:4'));
 $check('isRegistered yes', true, $registrar->isRegistered('198.51.100.7'));
 $check('isRegistered no', false, $registrar->isRegistered('198.51.100.8'));
 
@@ -234,6 +243,11 @@ $check('session user', ['ABCDEF0123456789', 'BKUMAR'], [$session['sub'] ?? null,
 $home = $get('/', $cf('203.0.113.60'), $sessionCookie);
 $check('home ok', 200, $home->status);
 $check('home shows detected address', true, str_contains($home->body, '<code>203.0.113.60</code>') && str_contains($home->body, 'not on the list yet'));
+$check('home renders both IPv6 and IPv4 slots', true, str_contains($home->body, 'id="ip-ipv6"') && str_contains($home->body, 'id="ip-ipv4"') && str_contains($home->body, 'IPv6:') && str_contains($home->body, 'IPv4:'));
+$check('home on IPv4 probes only IPv6 host', true, str_contains($home->body, '"probes":[{"family":"ipv6","url":"https:\/\/dev-acl-v6.workbc.ca"}]'));
+$homeV6 = $get('/', $cf('2001:4860:4860::8844'), $sessionCookie);
+$check('home on IPv6 probes only IPv4 host', true, str_contains($homeV6->body, '"probes":[{"family":"ipv4","url":"https:\/\/dev-acl-v4.workbc.ca"}]') && str_contains($homeV6->body, '<code>2001:4860:4860::8844</code> — not on the list yet'));
+$check('home with no detected IP probes both hosts', true, str_contains($get('/', ['host' => 'origin.internal'], $sessionCookie)->body, '"probes":[{"family":"ipv6","url":"https:\/\/dev-acl-v6.workbc.ca"},{"family":"ipv4","url":"https:\/\/dev-acl-v4.workbc.ca"}]'));
 $check('home escapes the display name', true, str_contains($home->body, 'Kumar, Bidyashish &lt;b&gt;') && !str_contains($home->body, 'Bidyashish <b>'));
 $check('home ignores a forged X-Forwarded-For', false, str_contains($get('/', ['x-forwarded-for' => '6.6.6.6, 203.0.113.60, 130.176.1.1'] + $cf('203.0.113.61'), $sessionCookie)->body, '6.6.6.6'));
 $check('home CSP allows only the probe hosts', true, str_contains($home->headers['Content-Security-Policy'], 'connect-src https://dev-acl-v4.workbc.ca https://dev-acl-v6.workbc.ca;'));
@@ -268,17 +282,36 @@ $check('register reports an AWS failure', 502, $post('/register', $cf('203.0.113
 $store->down = false;
 
 // Probe: the second address family
+$preflight = $app->handle('OPTIONS', '/probe', $cf('203.0.113.60'), [], [], [], '10.0.0.5');
+$check('probe preflight ok', [204, 'https://dev-acl.workbc.ca', 'GET, OPTIONS'], [$preflight->status, $preflight->headers['Access-Control-Allow-Origin'] ?? null, $preflight->headers['Access-Control-Allow-Methods'] ?? null]);
 preg_match('/"ticket":"([^"]+)"/', $home->body, $m);
 $ticket = $m[1] ?? '';
 $check('probe without ticket', 401, $get('/probe', $cf('2001:4860:4860::8888'))->status);
 $check('probe with a session cookie instead of a ticket', 401, $get('/probe', $cf('2001:4860:4860::8888'), [], ['ticket' => $sessionCookie['tp_session']])->status);
 $probe = $get('/probe', $cf('2001:4860:4860::8888'), [], ['ticket' => $ticket]);
 $probeData = json_decode($probe->body, true);
-$check('probe ok', [200, '2001:4860:4860::8888', false], [$probe->status, $probeData['ip'] ?? null, $probeData['registered'] ?? null]);
+$check('probe ok', [200, '2001:4860:4860::8888', 'ipv6', '2001:4860:4860::8888/128', false], [$probe->status, $probeData['ip'] ?? null, $probeData['family'] ?? null, $probeData['cidr'] ?? null, $probeData['registered'] ?? null]);
+$probeV4 = $get('/probe', $cf('203.0.113.64'), [], ['ticket' => $ticket]);
+$probeV4Data = json_decode($probeV4->body, true);
+$check('probe v4 ok', [200, '203.0.113.64', 'ipv4', '203.0.113.64/32', false], [$probeV4->status, $probeV4Data['ip'] ?? null, $probeV4Data['family'] ?? null, $probeV4Data['cidr'] ?? null, $probeV4Data['registered'] ?? null]);
 $check('probe CORS limited to the portal', 'https://dev-acl.workbc.ca', $probe->headers['Access-Control-Allow-Origin'] ?? null);
 $both = $post('/register', $cf('203.0.113.63'), $sessionCookie, ['csrf' => $session['csrf'], 'probe' => [$probeData['token']]]);
-$check('register with probe adds both families', true, in_array('203.0.113.63/32', $store->sets['tester_ipv4'], true) && in_array('2001:4860:4860::/64', $store->sets['tester_ipv6'], true));
-$check('both listed on the result page', true, str_contains($both->body, '203.0.113.63') && str_contains($both->body, '2001:4860:4860::8888'));
+$check('register with probe adds both families', true, in_array('203.0.113.63/32', $store->sets['tester_ipv4'], true) && in_array('2001:4860:4860::8888/128', $store->sets['tester_ipv6'], true));
+$check('both listed on the result page', true, str_contains($both->body, '203.0.113.63') && str_contains($both->body, '2001:4860:4860::8888') && str_contains($both->body, 'IPv6:') && str_contains($both->body, 'IPv4:'));
+
+// Preserving GET / address if POST /register arrives over the other family
+preg_match('/name="probe\[\]" value="([^"]+)"/', $homeV6->body, $homeTokenMatch);
+$homeV6Token = $homeTokenMatch[1] ?? '';
+$switched = $post('/register', $cf('203.0.113.65'), $sessionCookie, ['csrf' => $session['csrf'], 'probe' => [$homeV6Token]]);
+$check('GET / IPv6 preserved when POST /register arrives over IPv4', true, $switched->status === 200 && in_array('2001:4860:4860::8844/128', $store->sets['tester_ipv6'], true) && in_array('203.0.113.65/32', $store->sets['tester_ipv4'], true));
+$check('switched result lists both families', true, str_contains($switched->body, '2001:4860:4860::8844') && str_contains($switched->body, '203.0.113.65'));
+
+// The page's own token names the address the POST also arrives from: one entry, not two
+preg_match('/name="probe\[\]" value="([^"]+)"/', $get('/', $cf('203.0.113.66'), $sessionCookie)->body, $ownTokenMatch);
+$own = $post('/register', $cf('203.0.113.66'), $sessionCookie, ['csrf' => $session['csrf'], 'probe' => [$ownTokenMatch[1] ?? '']]);
+$check('own address listed once', [200, 1, 1], [$own->status, substr_count($own->body, '<code>203.0.113.66</code>'), count(array_keys($store->sets['tester_ipv4'], '203.0.113.66/32', true))]);
+$check('IPv6 is listed before IPv4', true, strpos($both->body, 'IPv6:') < strpos($both->body, 'IPv4:'));
+
 $otherUser = $sealer->seal('probe-result', ['sub' => 'someone-else', 'ip' => '203.0.113.99'], 300);
 $post('/register', $cf('203.0.113.63'), $sessionCookie, ['csrf' => $session['csrf'], 'probe' => [$otherUser]]);
 $check("another user's probe result is ignored", false, in_array('203.0.113.99/32', $store->sets['tester_ipv4'], true));
@@ -298,6 +331,7 @@ $check('allow list parsed', ['jsmith', 'bkumar'], $restricted->allowedUsers);
 $guarded = new App(new Config($env + ['ORIGIN_VERIFY_SECRET' => 'cf-only']), $sealer, new Oidc($config, new Client()), $registrar);
 $check('direct-to-origin request refused', 403, $guarded->handle('GET', '/', $cf('203.0.113.60'), [], [], $sessionCookie, '10.0.0.5')->status);
 $check('direct-to-origin register refused', 403, $guarded->handle('POST', '/register', $cf('203.0.113.70'), [], ['csrf' => $session['csrf']], $sessionCookie, '10.0.0.5')->status);
+$check('direct-to-origin probe preflight refused', 403, $guarded->handle('OPTIONS', '/probe', $cf('203.0.113.70'), [], [], [], '10.0.0.5')->status);
 $check('CloudFront request accepted', 200, $guarded->handle('GET', '/', $cf('203.0.113.60') + ['x-origin-verify' => 'cf-only'], [], [], $sessionCookie, '10.0.0.5')->status);
 $check('health needs no secret', 200, $guarded->handle('GET', '/health', [], [], [], [], '10.0.0.5')->status);
 
