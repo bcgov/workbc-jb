@@ -1,0 +1,27 @@
+{
+    "name": "workbc/jobboard-admin",
+    "description": "WorkBC Job Board Administration – PHP JSON API + React SPA",
+    "type": "project",
+    "require": {
+        "php": ">=8.3",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "ext-zip": "*",
+        "guzzlehttp/guzzle": "^7.19.1",
+        "monolog/monolog": "^3.5",
+        "predis/predis": "^3.8.2",
+        "vlucas/phpdotenv": "^5.8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "WorkBC\\Admin\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    }
+}

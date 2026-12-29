@@ -1,4 +1,4 @@
-# WorkBC Job board Visual Studio Setup
+# WorkBC Job board Windows workstation setup
 
 ### 1. Prerequisites
 * NodeJS 14
@@ -34,7 +34,7 @@ The community version will work fine for the project.
 
 * A number of secrets were removed fro the appsettings.json files when this application was migrated from TFS to Github
 * These are stored in a spreadsheet and can be obtained from TBTB
-* Get the commands from "USER-SECRETS" tab in the spreadsheets, and run them in the `/src/WorkBC.Web` folder using Powershell
+* Get the commands from "USER-SECRETS" tab in the spreadsheets, and run them in the `/src/dotnet/WorkBC.Web` folder using Powershell
     * You might need to change the Server name in ConnectionStrings:DefaultConnection, and ConnectionStrings:MigrationRunnerConnection to include an instance name if your SQL server was installed with an instance name (e.g. localhost\SQLEXPRESS)
 
 ### 3. Setting up databases
@@ -83,21 +83,18 @@ _(Program Files > Microsoft SQL Server > YOUR_SERVER_VERSION_FOLDER > MSSQL > Ba
 * Open Services app in Windows
 * Find “SQL Server” instance, right click on it and select “Restart”
 * Next we need to run the SQL migrations to create the database tables for the new job board database.
-    * Open the solution in Visual Studio
-    * Go to Visual Studios > Tools > NuGet Package Manager > Package Manager Console
-    * ```update-database -context jobboardcontext```
+    * From the `src/dotnet` folder run:
+    ```dotnet ef database update --project WorkBC.Data --startup-project WorkBC.Web --context JobBoardContext```
 
-* Run the dll files in each following folders:
+* Import and index jobs. The importers and indexers are PHP console apps (PHP 8.3 + Composer); run them from their folders, or use the `php-cli` Docker container (see step 8):
     * NOTE: The Federal API whitelisted an IP, if it fails the IP is wrong where the request is coming from.
-    * WorkBC.Importers.Federal\bin\Debug\net6.0 (Import Federal jobs to the SQL database)
-    ```.\WorkBC.Importers.Federal.exe```
-      * Note that this first task takes a long time. It also has a max of 20,000 records. When I ran this, I ended up having to run it twice to capture all 25,000 records required.
-    * The indexers are now PHP (run them from `WorkBC.Indexers.Federal.V2` / `WorkBC.Indexers.Innovibe.V2`, or via the `php-cli` Docker container):
     ```
+    # Import the Federal jobs into the SQL database (the first run takes a long time)
+    cd src/importers/federal && composer install && php src/import.php
     # Index the Federal jobs in ElasticSearch
-    cd src/WorkBC.Indexers.Federal.V2 && php src/index.php --reindex
+    cd src/indexers/federal && composer install && php src/index.php -r
     # Index the Innovibe (Wanted) jobs in ElasticSearch
-    cd src/WorkBC.Indexers.Innovibe.V2 && php src/index.php
+    cd src/indexers/innovibe && composer install && php src/index.php
     ```
 
 ### 4. Running the job board web project (WorkBC.Web)
@@ -107,31 +104,17 @@ _(Program Files > Microsoft SQL Server > YOUR_SERVER_VERSION_FOLDER > MSSQL > Ba
 * Run the following command to build the JbAccount, Jblib, and JbSearch Angular projects. It will be watching for any changes and recompile when any changes are made while running:
     * ```npm run watchAll```
 
-* Open the project solution file in Visual Studio
-* Ensure that the "WorkBC.Web" project is set as the startup project
-* Run the project with or without debugging
+* There is no solution file: open the `src/dotnet` folder (or `WorkBC.Web/WorkBC.Web.csproj`) in Visual Studio, or run it from a terminal:
+    * ```dotnet run --project src/dotnet/WorkBC.Web```
 
-### 5. Running the Admin web project (MVC project)
+### 5. Running the Admin web project
 
-* Browse to the "WorkBC.admin" project on disk.
-* Open PowerShell and run the following commands:
-    * ```npm install```
-    * ```npm run watch```
-* Open the Visual Studio solution in Visual Studio
-* Set the "WorkBC.admin" project as the startup project inside Visual Studio
-* Run the project
-* Notes:
-    * The database migrations for the admin site are run automatically
-    * Database migrations can be run from the indexers by using ```--migrate``` - this is good for debugging.
+The admin site is a PHP API with a React front end. See [src/admin/README.md](../src/admin/README.md) for how to run it with or without Docker.
 
-**Common issues:**
-* The styling is not displaying correctly
-    * This is usually because webpack did not run, you need to run webpack to compile the css for the admin project.
-* CSS changes isn't showing on the site
-    * Webpack needs to run in order for your change to display.
-	
+* The admin site does not apply database migrations; run them with `EFMigrationRunner` (`dotnet run --project src/dotnet/EFMigrationRunner`) or the `dotnet ef` command above.
+
 ### 6. Troubleshooting steps:
- 1. If you are facing issues with the connection string being read during launch of solution, please check the secrets.json file by clicking "Manage user secrets" on project settings. That is the default place from which connection string is read from.
+ 1. If you are facing issues with the connection string being read during launch of the web project, please check the secrets.json file by clicking "Manage user secrets" on project settings. That is the default place from which connection string is read from.
 
 ### 7. Running the SSOT
 
@@ -173,31 +156,31 @@ then retry the steps above.
 
     Run the Innovibe (Wanted) Indexer (`docker-compose-jb exec php-cli bash`)
     ```
-    cd /app/workbc-indexers-innovibe-v2
+    cd /app/workbc-indexers-innovibe
     php src/index.php
     ```
 
     Run the Innovibe Indexer and re-create the indexes
     ```
-    cd /app/workbc-indexers-innovibe-v2
+    cd /app/workbc-indexers-innovibe
     php src/index.php -r
     ```
 
     Run the Federal Importer
     ```
-    cd /app/workbc-importers-federal-v2
+    cd /app/workbc-importers-federal
     php src/import.php
     ```
 
     Run the Federal Indexer
     ```
-    cd /app/workbc-indexers-federal-v2
+    cd /app/workbc-indexers-federal
     php src/index.php
     ```
 
     Run the Federal Indexer and re-create the indexes
     ```
-    cd /app/workbc-indexers-federal-v2
+    cd /app/workbc-indexers-federal
     php src/index.php -r
     ```
 
