@@ -9,7 +9,7 @@ removed from the repository.
 |---|---|
 | Back end | PHP 8.3, PDO (PostgreSQL), no framework — `src/` |
 | Front end | React 18 + TypeScript + Vite, Recharts for charts — `frontend/` |
-| Image | `php:8.3.37-apache-bookworm`, port 8080 |
+| Image | `php:8.3.38-apache-bookworm`, port 8080 |
 | Local URL | http://localhost:8080 (Docker Compose service `admin`) |
 
 ## What it does
