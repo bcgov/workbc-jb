@@ -77,7 +77,7 @@ final class Config
         $this->ipv4SetId = $get('WAF_IPV4_SET_ID');
         $this->ipv6SetName = $get('WAF_IPV6_SET_NAME', 'tester_ipv6');
         $this->ipv6SetId = $get('WAF_IPV6_SET_ID');
-        $this->ipv6PrefixLength = min(128, max(48, (int) $get('IPV6_PREFIX_LENGTH', '64')));
+        $this->ipv6PrefixLength = min(128, max(48, (int) $get('IPV6_PREFIX_LENGTH', '128')));
         $this->wafDryRun = $bool($get('WAF_DRY_RUN', 'false'));
 
         $this->devModeBypassEnabled = $bool($get('DEV_MODE_BYPASS_ENABLED', 'false'));
